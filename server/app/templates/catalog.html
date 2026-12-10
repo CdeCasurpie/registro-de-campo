@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% macro visibility(item, label, active) %}
+<form method="post" action="/admin/catalog/{{ kind }}/{{ item.id }}/visibility">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="active" value="{{ active }}">
+  <button aria-label="{{ label }} {{ item.name }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% block title %}{{ section }} · AutoInspect{% endblock %}
+{% block body %}
+<h2>{{ section }}</h2>
+<form class="row" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nombre nuevo <input name="name" maxlength="100" required></label>
+  <button class="primary">Añadir</button>
+</form>
+<ul class="items">
+{% for item in items %}
+  <li class="row">
+    <form class="row" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="item_id" value="{{ item.id }}">
+      <label>Nombre <input name="name" maxlength="100" required value="{{ item.name }}"></label>
+      <button>Guardar</button>
+    </form>
+    {{ visibility(item, "Eliminar", "false") }}
+  </li>
+{% else %}<li>No hay opciones activas.</li>{% endfor %}
+</ul>
+{% if inactive_items %}
+<details>
+  <summary>Opciones eliminadas ({{ inactive_items|length }})</summary>
+  <ul class="items">
+  {% for item in inactive_items %}
+    <li class="row between"><span>{{ item.name }}</span>{{ visibility(item, "Restaurar", "true") }}</li>
+  {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endblock %}

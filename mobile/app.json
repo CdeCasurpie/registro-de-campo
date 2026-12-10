@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "AutoInspect",
+    "slug": "autoinspect",
+    "version": "1.0.1",
+    "platforms": [
+      "android"
+    ],
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.autoinspect.reportes",
+      "versionCode": 2,
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-sqlite",
+      ["expo-secure-store", { "configureAndroidBackup": false }],
+      "expo-image-picker",
+      ["expo-camera", { "recordAudioAndroid": false }],
+      "expo-sharing",
+      "expo-build-properties",
+      "./plugins/no-report-backup.js"
+    ]
+  }
+}

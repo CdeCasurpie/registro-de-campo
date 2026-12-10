@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Registro · AutoInspect{% endblock %}
+{% block body %}
+<h2>Registro</h2>
+<form class="row" method="get">
+  <label>Técnico <input name="alias" value="{{ alias }}" placeholder="TEC-014" maxlength="32"></label>
+  <label>Tipo <select name="kind">
+    <option value="">Todos</option>
+    <option value="report_saved" {% if kind == "report_saved" %}selected{% endif %}>Informe guardado</option>
+    <option value="app_error" {% if kind == "app_error" %}selected{% endif %}>Error</option>
+  </select></label>
+  <label>Recibidos desde <input type="date" name="since" value="{{ since }}"></label>
+  <button class="primary">Filtrar</button>
+</form>
+<ul class="items">
+{% for event, technician in rows %}
+  <li>
+    <strong>{{ "Informe guardado" if event.kind == "report_saved" else "Error" }} · {{ technician }}</strong>
+    <p>{{ event.occurred_at|date_label }} · Recibido: {{ event.received_at|date_label }} · App {{ event.app_version }}</p>
+    {% if event.report_id %}
+      <p>Informe <code>{{ event.report_id }}</code> · Revisión {{ event.revision }} · {{ event.photo_count }} fotos</p>
+      {% if event.department_id or event.contractor_id %}
+        <p>{{ catalog_names.get(event.department_id, "—") }} / {{ catalog_names.get(event.contractor_id, "—") }}</p>
+      {% endif %}
+    {% else %}
+      <p><code>{{ event.error_code }}</code></p>
+    {% endif %}
+  </li>
+{% else %}<li>No hay eventos sincronizados para este filtro.</li>{% endfor %}
+</ul>
+<div class="row between">
+  {% if page > 1 %}<a href="?alias={{ alias|urlencode }}&amp;kind={{ kind|urlencode }}&amp;since={{ since|urlencode }}&amp;page={{ page - 1 }}">Anterior</a>{% endif %}
+  {% if has_next and page < 10000 %}<a href="?alias={{ alias|urlencode }}&amp;kind={{ kind|urlencode }}&amp;since={{ since|urlencode }}&amp;page={{ page + 1 }}">Siguiente</a>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Vinculaciones · AutoInspect{% endblock %}
+{% block body %}
+<h2>Vinculaciones</h2>
+<form class="row" method="post" action="/admin/activations">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Código del técnico <input name="alias" placeholder="TEC-014" required maxlength="32"></label>
+  <button class="primary">Crear código de activación</button>
+</form>
+{% if code %}
+<p>Entrega este código al técnico. Se puede usar una vez y vence el {{ expires_at|date_label }}.</p>
+<p><code id="activation-code">{{ code }}</code></p>
+{% endif %}
+<ul class="items">
+{% for device in devices %}
+  <li class="row between">
+    <div><strong>{{ device.alias }}</strong><br><small>{{ "Activo" if device.active else "Revocado" }} · Último evento: {{ device.last_seen_at|date_label }}</small></div>
+    {% if device.active %}
+      <form method="post" action="/admin/devices/{{ device.id }}/revoke">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button>Revocar</button>
+      </form>
+    {% endif %}
+  </li>
+{% else %}<li>No hay dispositivos vinculados.</li>{% endfor %}
+</ul>
+{% endblock %}

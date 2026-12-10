@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}AutoInspect{% endblock %}</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<main>
+  <h1>AutoInspect</h1>
+  {% if signed_in %}
+    <nav aria-label="Panel">
+      <a href="/admin/catalog/department">Departamentos</a>
+      <a href="/admin/catalog/contractor">Contratas</a>
+      <a href="/admin/events">Registro</a>
+      <a href="/admin/devices">Vinculaciones</a>
+      <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Salir</button></form>
+    </nav>
+  {% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% block body %}{% endblock %}
+</main>
+</body>
+</html>

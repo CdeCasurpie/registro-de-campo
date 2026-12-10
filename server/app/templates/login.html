@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Acceso al panel</h2>
+<form class="stack" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Usuario <input name="username" autocomplete="username" required maxlength="120"></label>
+  <label>Contraseña <input type="password" name="password" autocomplete="current-password" required maxlength="512"></label>
+  <button class="primary">Ingresar</button>
+</form>
+{% endblock %}
