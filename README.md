@@ -1,5 +1,7 @@
 # AutoInspect
 
+<!-- Creado por CdeCasurpie — https://github.com/CdeCasurpie -->
+
 App Android de inspecciones y panel administrativo. El bot anterior no forma parte de este repositorio.
 
 - `mobile/`: Expo y TypeScript. Perfil local → Informes → Datos → Fotos → Resultado. Borradores en SQLite, fotos y PDFs en el almacenamiento privado de la app. El PDF se genera con HTML y `expo-print` y se muestra con un módulo Android `PdfRenderer`; no funciona el visor dentro de Expo Go.
@@ -28,7 +30,7 @@ Abre `http://127.0.0.1:8000/`. Crea departamentos y contratas, y en **Vinculacio
 ## Despliegue en Railway
 
 1. Sube este repositorio nuevo a tu proveedor Git. En Railway crea un proyecto con un servicio PostgreSQL y un servicio web conectado al repositorio.
-2. En el servicio web configura **Root Directory** como `/server` y **Config File Path** como `/server/railway.toml`. La configuración construye el Dockerfile, corre `alembic upgrade head` antes de desplegar y verifica `/health`.
+2. En **Settings** del servicio web configura **Root Directory** como `/server`, **Pre-deploy Command** como `alembic upgrade head` y **Healthcheck Path** como `/health`. El `Dockerfile` define el comando de inicio. Para servicios nuevos no uses el antiguo **Config File Path**.
 3. En las variables del servicio web configura `DATABASE_URL` como referencia al PostgreSQL del proyecto, `SESSION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` y `COOKIE_SECURE=true`. En Railway pega el hash como valor, sin las comillas del archivo `.env`. No se necesita un volumen para PDFs.
 4. Genera el dominio HTTPS. Comprueba `/health`, entra al panel y carga los dos catálogos antes del piloto.
 
@@ -43,7 +45,7 @@ npx eas-cli login
 npx eas-cli init
 ```
 
-En el entorno **production** del proyecto EAS configura la variable pública `EXPO_PUBLIC_API_URL` con el dominio HTTPS del servicio, sin `/api/v1`. En desarrollo puedes copiar `.env.example` a `.env` y usar un servidor HTTPS de prueba. Un APK sin esa variable funciona localmente, pero no puede vincularse ni sincronizar.
+En el entorno **production** del proyecto EAS configura la variable pública `EXPO_PUBLIC_API_URL` con el dominio HTTPS de `mobile/.env.example`, sin `/api/v1`. En desarrollo puedes copiar `.env.example` a `.env` y cambiar el valor si usas otro servidor. Un APK sin esa variable funciona localmente, pero no puede vincularse ni sincronizar.
 
 ```sh
 npm run apk
@@ -60,6 +62,7 @@ Para iterar con el visor nativo, haz un build con `--profile desarrollo`, instal
 uv run pytest -q
 # Desde mobile/
 npm run typecheck
+node --test tests/pdf-metadata.test.mjs
 ```
 
 La prueba del servidor migra una SQLite temporal y recorre autenticación, alta y desactivación de opciones, vinculación/revocación, deduplicación y rechazo de datos privados. Para repetir con PostgreSQL, configura `AUTOINSPECT_TEST_DATABASE_URL` apuntando **solo a una base desechable y vacía**.

@@ -4,6 +4,7 @@ import { printToFileAsync } from "expo-print";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Text, useWindowDimensions, View } from "react-native";
 import { Draft, formatDate } from "./model";
+import { addReportMetadata } from "./pdf-metadata";
 import { photoFile } from "./store";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char => ({
@@ -45,7 +46,14 @@ export async function generatePdf(draft: Draft) {
     <h2>Evidencia fotográfica</h2>${evidence.join("")}
   </body></html>`;
   const result = await printToFileAsync({ html, width: 595, height: 842 });
-  return result.uri;
+  try {
+    const file = new File(result.uri);
+    file.write(await addReportMetadata(await file.bytes(), draft.title.trim(), draft.author));
+    return result.uri;
+  } catch (error) {
+    discardPreview(result.uri);
+    throw error;
+  }
 }
 
 export function discardPreview(uri: string) {

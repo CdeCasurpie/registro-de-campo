@@ -1,6 +1,6 @@
 {
   "name": "autoinspect-mobile",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -22,6 +22,7 @@
     "expo-secure-store": "~56.0.4",
     "expo-sharing": "~56.0.27",
     "expo-sqlite": "~56.0.6",
+    "pdf-lib": "1.17.1",
     "react": "19.2.3",
     "react-native": "0.85.3",
     "react-native-safe-area-context": "~5.7.0"

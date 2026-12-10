@@ -41,6 +41,7 @@ def service(tmp_path, monkeypatch):
 def test_catalog_admin_pairing_and_audit(service):
     client, url = service
     assert client.get("/health").json() == {"ok": True}
+    assert '<link rel="author" href="https://github.com/CdeCasurpie">' in client.get("/admin/login").text
     assert client.get("/admin/events", follow_redirects=False).headers["location"] == "/admin/login"
     assert client.get("/api/v1/catalogs").status_code == 401
     token = sign_in(client)

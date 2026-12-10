@@ -2,7 +2,7 @@
   "expo": {
     "name": "AutoInspect",
     "slug": "autoinspect",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "platforms": [
       "android"
     ],
@@ -10,7 +10,7 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.autoinspect.reportes",
-      "versionCode": 2,
+      "versionCode": 4,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
