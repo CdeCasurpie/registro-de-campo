@@ -5,13 +5,15 @@
 {% if short_codes %}
 <p>Los códigos son de seis dígitos, de un solo uso, y vencen en 15 minutos.</p>
 {% else %}
-<p>Se emiten códigos compatibles con los APK anteriores. Los códigos de seis dígitos se habilitan con la actualización.</p>
+<p>Modo compatible con los APK anteriores. Para emitir códigos de seis dígitos, configura <code>ACTIVATION_SHORT_CODES=true</code> en Railway.</p>
 {% endif %}
 <form class="row" method="post" action="/admin/activations">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>Código del técnico <input name="alias" placeholder="TEC-014" required maxlength="32"></label>
+  <label>Alias del técnico <input name="alias" placeholder="{{ 'LIMA-01' if short_codes else 'TEC-014' }}"
+    required maxlength="32"></label>
   <button class="primary">Crear código de activación</button>
 </form>
+{% if short_codes %}<p>El alias puede ser LIMA-01, CUADRILLA_2 o 027. No uses nombres personales ni números de celular.</p>{% endif %}
 {% if code %}
 <p>Entrega este código al técnico. Se puede usar una vez y vence el {{ expires_at|date_label }}.</p>
 <p><code id="activation-code">{{ code }}</code></p>

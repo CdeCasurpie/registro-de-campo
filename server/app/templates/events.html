@@ -3,7 +3,7 @@
 {% block body %}
 <h2>Registro</h2>
 <form class="row" method="get">
-  <label>Técnico <input name="alias" value="{{ alias }}" placeholder="TEC-014" maxlength="32"></label>
+  <label>Alias del técnico <input name="alias" value="{{ alias }}" placeholder="LIMA-01" maxlength="32"></label>
   <label>Tipo <select name="kind">
     <option value="">Todos</option>
     <option value="report_saved" {% if kind == "report_saved" %}selected{% endif %}>Informe guardado</option>

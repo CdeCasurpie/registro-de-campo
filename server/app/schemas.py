@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+TECHNICIAN_ALIAS_PATTERN = r"^[A-Z0-9][A-Z0-9_-]{0,31}$"
+
 ErrorCode = Literal[
     "PDF_GENERATION_FAILED", "PDF_VIEW_FAILED", "LOCAL_SAVE_FAILED",
     "PHOTO_IMPORT_FAILED", "CATALOG_SYNC_FAILED", "AUDIT_SYNC_FAILED",
@@ -15,7 +17,7 @@ class Payload(BaseModel):
 
 class PairRequest(Payload):
     code: str = Field(pattern=r"^(?:[0-9]{6}|[A-Za-z0-9_-]{24})$")
-    expected_alias: str | None = Field(None, pattern=r"^TEC-[0-9]{2,8}$")
+    expected_alias: str | None = Field(None, pattern=TECHNICIAN_ALIAS_PATTERN)
 
 
 class Event(Payload):

@@ -53,6 +53,7 @@ def test_catalog_admin_pairing_and_audit(service):
     assert client.post("/admin/catalog/department", data={"name": "Puno", "csrf": token}).status_code == 200
     assert client.post("/admin/catalog/department", data={"name": "OPERACIÓN", "csrf": token}).status_code == 409
 
+    assert client.post("/admin/activations", data={"alias": "LIMA-01", "csrf": token}).status_code == 422
     activation = client.post("/admin/activations", data={"alias": "TEC-014", "csrf": token})
     code = re.search(r'id="activation-code">([^<]+)</code>', activation.text)[1]
     assert client.post("/api/v1/pair", json={"code": code, "expected_alias": "TEC-999"}).status_code == 400
@@ -152,20 +153,21 @@ def test_short_activation_single_use_and_rate_limit(service, monkeypatch):
     # Include a live collision: issuing the second code cannot replace the first.
     codes = iter([123, 123, 456])
     monkeypatch.setattr("app.activation.secrets.randbelow", lambda _: next(codes))
-    first = client.post("/admin/activations", data={"alias": "TEC-021", "csrf": token})
-    second = client.post("/admin/activations", data={"alias": "TEC-022", "csrf": token})
+    assert client.post("/admin/activations", data={"alias": "LIMA/01", "csrf": token}).status_code == 422
+    first = client.post("/admin/activations", data={"alias": " lima-01 ", "csrf": token})
+    second = client.post("/admin/activations", data={"alias": "027", "csrf": token})
     assert 'id="activation-code">000123</code>' in first.text
     assert 'id="activation-code">000456</code>' in second.text
     assert "15 minutos" in second.text
     engine = database_engine(url)
     with Session(engine) as db:
         row = db.get(Activation, activation_hash("test-secret-" * 5, "000123"))
-        assert row.alias == "TEC-021" and row.expires_at == timestamp + 900
+        assert row.alias == "LIMA-01" and row.expires_at == timestamp + 900
         assert db.get(Activation, "000123") is None
     engine.dispose()
-    assert client.post("/api/v1/pair", json={"code": "000123", "expected_alias": "TEC-022"}).status_code == 400
-    paired = client.post("/api/v1/pair", json={"code": "000123", "expected_alias": "TEC-021"})
-    assert paired.json()["alias"] == "TEC-021"
+    assert client.post("/api/v1/pair", json={"code": "000123", "expected_alias": "027"}).status_code == 400
+    paired = client.post("/api/v1/pair", json={"code": "000123", "expected_alias": "LIMA-01"})
+    assert paired.json()["alias"] == "LIMA-01"
     auth = {"Authorization": f"Bearer {paired.json()['token']}"}
     assert client.get("/api/v1/catalogs", headers=auth).status_code == 200
     assert client.post("/api/v1/pair", json={"code": "000123"}).status_code == 400

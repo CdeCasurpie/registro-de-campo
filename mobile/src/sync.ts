@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { parseCatalogs } from "./catalogs";
 import { AuditEvent, Catalogs } from "./model";
+import { isTechnicianAlias } from "./pairing-format";
 import { acknowledgeEvents, getCatalogs, pendingEvents, putCatalogs, recordError } from "./store";
 
 const url = (process.env.EXPO_PUBLIC_API_URL ?? "").trim().replace(/\/+$/, "");
@@ -13,7 +14,7 @@ export type SyncResult = { data?: Catalogs; linked: boolean };
 function parsePairing(value: unknown): value is Pairing {
   return !!value && typeof value === "object" && "token" in value && "alias" in value
     && typeof value.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(value.token)
-    && typeof value.alias === "string" && /^TEC-[0-9]{2,8}$/.test(value.alias);
+    && isTechnicianAlias(value.alias);
 }
 
 export async function getPairing(): Promise<Pairing | null> {

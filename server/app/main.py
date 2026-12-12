@@ -28,10 +28,11 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .activation import activation_hash, allow_short_attempt, digest, issue_activation, refund_short_attempt, window_seconds
 from .db import Activation, AuditEvent, CatalogItem, DepartmentContractor, Device, Penalty, Settings, database_engine
-from .schemas import AuditBatch, PairRequest, ReportSaved
+from .schemas import TECHNICIAN_ALIAS_PATTERN, AuditBatch, PairRequest, ReportSaved
 
 KINDS = {"department": "Departamentos", "contractor": "Contratas"}
-ALIAS_RE = re.compile(r"TEC-[0-9]{2,8}\Z")
+ALIAS_RE = re.compile(TECHNICIAN_ALIAS_PATTERN)
+LEGACY_ALIAS_RE = re.compile(r"TEC-[0-9]{2,8}")
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 PENALTY_RE = re.compile(r"[A-Z0-9][A-Z0-9._/-]{0,31}\Z")
 ROOT = Path(__file__).resolve().parent
@@ -315,7 +316,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         devices = db.scalars(select(Device).order_by(Device.alias)).all()
         context = {"devices": devices, "short_codes": config.activation_short_codes}
         if not ALIAS_RE.fullmatch(alias):
-            return render(request, "devices.html", 422, error="Usa un código como TEC-014.", **context)
+            return render(request, "devices.html", 422,
+                          error="Usa de 1 a 32 caracteres: letras, números, guiones o guiones bajos. Empieza con una letra o número.",
+                          **context)
+        if not config.activation_short_codes and not LEGACY_ALIAS_RE.fullmatch(alias):
+            return render(request, "devices.html", 422,
+                          error="Para usar un alias libre, habilita los códigos de seis dígitos. El modo anterior requiere TEC-014 o similar.",
+                          **context)
         try:
             code, expires_at = issue_activation(db, config.session_secret, alias, now(), config.activation_short_codes)
         except RuntimeError:

@@ -27,7 +27,7 @@ uv run --env-file .env uvicorn app.main:create_app --factory
 
 Abre `http://127.0.0.1:8000/`. Crea departamentos y contratas y, en cada fila de **Contratas → Departamentos**, marca los departamentos en los que puede elegirse. Carga los códigos oficiales en **Penalidades**. Nada se precarga con datos de ejemplo en producción.
 
-En **Vinculaciones** genera un código de un solo uso para cada técnico (`TEC-014`, por ejemplo). Con `ACTIVATION_SHORT_CODES=true` son seis dígitos y se vencen en 15 minutos; mientras esté desactivado son de 24 caracteres y vencen en 24 horas. El alias es el único identificador humano visible en el panel. Si se revoca un dispositivo y se reconecta, emite otro código para el **mismo** alias para no atribuir a otro técnico la cola pendiente.
+En **Vinculaciones** el alias identifica al técnico en el panel y es distinto del código que se ingresa en el teléfono. Con `ACTIVATION_SHORT_CODES=true` puedes usar alias como `LIMA-01`, `CUADRILLA_2` o `027` desde el APK 1.1.1, y el código es de seis dígitos, de un solo uso y vence en 15 minutos. En el modo anterior solo se emiten códigos de 24 caracteres con alias `TEC-014` o similar para conservar la compatibilidad. Si se revoca un dispositivo y se reconecta, emite otro código para el **mismo** alias para no atribuir a otro técnico la cola pendiente.
 
 ## Despliegue en Railway
 
@@ -41,7 +41,7 @@ En **Vinculaciones** genera un código de un solo uso para cada técnico (`TEC-0
 1. Sube el código y deja que Railway ejecute `alembic upgrade head` antes del despliegue. La migración `0002_catalogs` agrega las tablas de asociaciones, penalidades y límites de intentos. No borra los catálogos, vínculos o registros existentes.
 2. Carga las asociaciones **Contratas → Departamentos** y el catálogo **Penalidades** en el panel. Las contratas existentes no se asignan automáticamente. Una contrata sin asociaciones no aparece en el selector filtrado del APK 1.1.0; se puede escribir a mano.
 3. Instala el APK 1.1.0 sobre la versión anterior. Con la app abierta y conectada, verifica que se actualizan los catálogos. Los teléfonos ya vinculados conservan sus credenciales y no necesitan otro código.
-4. Cuando los equipos que se vayan a vincular tengan el APK nuevo, agrega `ACTIVATION_SHORT_CODES=true` en **Variables** del servicio web y aplica los cambios. No cambies `SESSION_SECRET`: es la clave existente que protege los códigos de seis dígitos. Los APK anteriores ya vinculados siguen funcionando, pero no pueden ingresar los códigos nuevos.
+4. Cuando los equipos que se vayan a vincular tengan el APK 1.1.1, agrega `ACTIVATION_SHORT_CODES=true` en **Variables** del servicio web y aplica los cambios. No cambies `SESSION_SECRET`: es la clave existente que protege los códigos de seis dígitos. El APK 1.1.0 admite seis dígitos con alias `TEC-...`; los APK anteriores ya vinculados siguen funcionando.
 
 **Compartir PDF:** la app propone `Contrata_11Dic26_Título.pdf` con la fecha del informe y permite editar el nombre antes de compartir. El nombre no cambia el contenido, la revisión ni el registro. Las penalidades se guardan con su descripción en el informe local, aparecen en el PDF y no se incluyen en los eventos enviados al servidor.
 
