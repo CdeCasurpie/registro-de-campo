@@ -1,16 +1,17 @@
 <!doctype html>
+{% set panel_name = "Generador de Informes" %}
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="author" content="CdeCasurpie">
   <link rel="author" href="https://github.com/CdeCasurpie">
-  <title>{% block title %}AutoInspect{% endblock %}</title>
+  <title>{% block title %}{{ panel_name }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
 <main>
-  <h1>AutoInspect</h1>
+  <h1>{{ panel_name }}</h1>
   {% if signed_in %}
     <nav class="panel-nav" aria-label="Panel">
       <ul class="panel-nav-links">

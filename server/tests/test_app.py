@@ -42,12 +42,16 @@ def service(tmp_path, monkeypatch, request):
 
 def test_admin_navigation_marks_exactly_one_current_page(service):
     client, _ = service
-    assert 'aria-label="Panel"' not in client.get("/admin/login").text
+    login = client.get("/admin/login").text
+    assert 'aria-label="Panel"' not in login
+    assert "<title>Generador de Informes</title>" in login
     token = sign_in(client)
     for path in ("/admin/catalog/department", "/admin/catalog/contractor", "/admin/penalties",
                  "/admin/events", "/admin/devices"):
         response = client.get(path)
         assert response.status_code == 200
+        assert "<h1>Generador de Informes</h1>" in response.text
+        assert " · Generador de Informes</title>" in response.text
         assert re.findall(r'<a href="([^"]+)" aria-current="page">', response.text) == [path]
     filtered = client.get("/admin/events?kind=report_saved")
     assert '<a href="/admin/events" aria-current="page">' in filtered.text

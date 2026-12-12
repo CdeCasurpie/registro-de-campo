@@ -7,7 +7,7 @@
   <button aria-label="{{ label }} {{ item.name }}">{{ label }}</button>
 </form>
 {% endmacro %}
-{% block title %}{{ section }} · AutoInspect{% endblock %}
+{% block title %}{{ section }} · {{ panel_name }}{% endblock %}
 {% block body %}
 <h2>{{ section }}</h2>
 {% set item_label = "Contrata" if kind == "contractor" else "Departamento" %}
