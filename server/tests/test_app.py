@@ -40,6 +40,22 @@ def service(tmp_path, monkeypatch, request):
         yield client, url
 
 
+def test_admin_navigation_marks_exactly_one_current_page(service):
+    client, _ = service
+    assert 'aria-label="Panel"' not in client.get("/admin/login").text
+    token = sign_in(client)
+    for path in ("/admin/catalog/department", "/admin/catalog/contractor", "/admin/penalties",
+                 "/admin/events", "/admin/devices"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert re.findall(r'<a href="([^"]+)" aria-current="page">', response.text) == [path]
+    filtered = client.get("/admin/events?kind=report_saved")
+    assert '<a href="/admin/events" aria-current="page">' in filtered.text
+    activation = client.post("/admin/activations", data={"alias": "TEC-123", "csrf": token})
+    assert activation.status_code == 200
+    assert '<a href="/admin/devices" aria-current="page">' in activation.text
+
+
 def test_admin_catalog_labels_distinguish_new_and_existing_items(service):
     client, _ = service
     token = sign_in(client)

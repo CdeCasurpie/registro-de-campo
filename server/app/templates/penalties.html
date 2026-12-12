@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set admin_tab = "/admin/penalties" %}
 {% block title %}Penalidades · AutoInspect{% endblock %}
 {% macro fields(item=none) %}
   <input type="hidden" name="csrf" value="{{ csrf }}">
