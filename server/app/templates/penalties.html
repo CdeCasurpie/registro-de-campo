@@ -3,8 +3,10 @@
 {% macro fields(item=none) %}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if item %}<input type="hidden" name="item_id" value="{{ item.id }}">{% endif %}
-  <label>Código <input name="code" value="{{ item.code if item else '' }}" maxlength="32" placeholder="P-01" required></label>
-  <label>Descripción breve <input name="description" value="{{ item.description if item else '' }}" maxlength="200" required></label>
+  <label>{{ "Código" if item else "Código de nueva penalidad" }}
+    <input name="code" value="{{ item.code if item else '' }}" maxlength="32" placeholder="P-01" required></label>
+  <label>{{ "Descripción breve" if item else "Descripción de nueva penalidad" }}
+    <input name="description" value="{{ item.description if item else '' }}" maxlength="200" required></label>
 {% endmacro %}
 {% macro visibility(item, label, active) %}
 <form method="post" action="/admin/penalties/{{ item.id }}/visibility">
@@ -22,7 +24,8 @@
 <ul class="items">
 {% for item in items %}
   <li class="row">
-    <form class="row" method="post">{{ fields(item) }}<button>Guardar</button></form>
+    <h3 class="penalty-label" id="penalty-label-{{ loop.index }}">Penalidad {{ loop.index }}</h3>
+    <form class="row" method="post" aria-labelledby="penalty-label-{{ loop.index }}">{{ fields(item) }}<button>Guardar</button></form>
     {{ visibility(item, "Eliminar", "false") }}
   </li>
 {% else %}<li>No hay penalidades activas.</li>{% endfor %}

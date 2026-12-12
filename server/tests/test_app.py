@@ -40,6 +40,29 @@ def service(tmp_path, monkeypatch, request):
         yield client, url
 
 
+def test_admin_catalog_labels_distinguish_new_and_existing_items(service):
+    client, _ = service
+    token = sign_in(client)
+    for kind, new_label, row_label in [
+        ("department", "Nombre nuevo departamento", "Departamento"),
+        ("contractor", "Nombre nueva contrata", "Contrata"),
+    ]:
+        path = f"/admin/catalog/{kind}"
+        for name in ("Norte", "Sur"):
+            response = client.post(path, data={"csrf": token, "name": name})
+            assert response.status_code == 200
+        assert f'<label>{new_label} <input' in response.text
+        assert f'<label>{row_label} 1 <input name="name" maxlength="100" required value="Norte">' in response.text
+        assert f'<label>{row_label} 2 <input name="name" maxlength="100" required value="Sur">' in response.text
+
+    for code in ("P-01", "P-02"):
+        response = client.post("/admin/penalties", data={"csrf": token, "code": code, "description": "Descripción"})
+        assert response.status_code == 200
+    assert "<label>Código de nueva penalidad" in response.text
+    assert "<label>Descripción de nueva penalidad" in response.text
+    assert ">Penalidad 1</h3>" in response.text and ">Penalidad 2</h3>" in response.text
+
+
 def test_catalog_admin_pairing_and_audit(service):
     client, url = service
     assert client.get("/health").json() == {"ok": True}

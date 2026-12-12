@@ -17,6 +17,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .between { justify-content: space-between; }
 .department-links { flex-basis: 100%; }
 .department-links form { margin-top: 8px; }
+.penalty-label { flex-basis: 100%; margin: 0; font-size: 16px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { min-height: 20px; width: 20px; }
 .activation-code-box { margin: 16px 0; padding: 12px; border: 1px solid #bbb; border-radius: 4px; }

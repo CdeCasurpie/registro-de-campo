@@ -9,9 +9,11 @@
 {% block title %}{{ section }} · AutoInspect{% endblock %}
 {% block body %}
 <h2>{{ section }}</h2>
+{% set item_label = "Contrata" if kind == "contractor" else "Departamento" %}
+{% set new_label = "Nombre nueva contrata" if kind == "contractor" else "Nombre nuevo departamento" %}
 <form class="row" method="post">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>Nombre nuevo <input name="name" maxlength="100" required></label>
+  <label>{{ new_label }} <input name="name" maxlength="100" required></label>
   <button class="primary">Añadir</button>
 </form>
 <ul class="items">
@@ -20,7 +22,7 @@
     <form class="row" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="item_id" value="{{ item.id }}">
-      <label>Nombre <input name="name" maxlength="100" required value="{{ item.name }}"></label>
+      <label>{{ item_label }} {{ loop.index }} <input name="name" maxlength="100" required value="{{ item.name }}"></label>
       <button>Guardar</button>
     </form>
     {{ visibility(item, "Eliminar", "false") }}
