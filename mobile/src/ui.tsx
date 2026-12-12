@@ -1,9 +1,9 @@
 import { ReactNode, useState } from "react";
 import {
-  FlatList, Modal, Pressable, StyleSheet, Text, TextInput, TextInputProps, View,
+  FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, TextInputProps, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Choice, Option } from "./model";
+import { appName, Choice, Option } from "./model";
 
 export const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fff" },
@@ -11,7 +11,7 @@ export const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
   section: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 12 },
   header: { paddingHorizontal: 16, minHeight: 57, flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { color: "#202124", fontSize: 22, fontWeight: "500" },
+  title: { color: "#202124", fontSize: 22, fontWeight: "500", flexShrink: 1 },
   heading: { fontSize: 18, fontWeight: "600", color: "#202124" },
   body: { fontSize: 16, color: "#202124" },
   muted: { fontSize: 14, color: "#5f6368", lineHeight: 20 },
@@ -56,7 +56,9 @@ export function Header({ onBack }: { onBack?: () => void }) {
       style={{ minWidth: 44, minHeight: 44, justifyContent: "center" }}>
       <Text style={{ fontSize: 26, color: "#262626" }}>‹</Text>
     </Pressable>}
-    <Text accessibilityRole="header" style={styles.title}>AutoInspect</Text>
+    <Image source={require("../assets/icon.png")} accessible={false}
+      style={{ width: 32, height: 32, borderRadius: 7 }} />
+    <Text accessibilityRole="header" style={styles.title}>{appName}</Text>
   </View>;
 }
 

@@ -1,8 +1,9 @@
 {
   "expo": {
-    "name": "AutoInspect",
+    "name": "Generador de Informes",
     "slug": "autoinspect",
-    "version": "1.1.4",
+    "version": "1.1.11",
+    "icon": "./assets/icon.png",
     "platforms": [
       "android"
     ],
@@ -10,7 +11,11 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.autoinspect.reportes",
-      "versionCode": 10,
+      "versionCode": 17,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#153344"
+      },
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"

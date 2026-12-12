@@ -3,8 +3,8 @@ import type { Draft } from "./model";
 export function reportPdfInput(draft: Draft, dateLabel: string, uriForPhoto: (file: string) => string) {
   const singleLine = (text: string) => text.trim().replace(/\s+/g, " ");
   const details = [
-    ["CONTRATA", draft.contractor.name], ["DEPARTAMENTO", draft.department.name],
-    ["FECHA DEL INFORME", dateLabel], ["PREPARADO POR", draft.author],
+    ["Contrata", draft.contractor.name], ["Departamento", draft.department.name],
+    ["Fecha del informe", dateLabel], ["Preparado por", draft.author],
   ].map(([label, value]) => ({ label, value: singleLine(value) }));
   return {
     title: singleLine(draft.title),

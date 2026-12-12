@@ -3,7 +3,7 @@ import { EncodingType, File, Paths } from "expo-file-system";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Text, useWindowDimensions, View } from "react-native";
 import { withDeadline } from "./deadline";
-import { Draft, formatDate, newId } from "./model";
+import { appName, Draft, formatDate, newId } from "./model";
 import { addReportMetadata } from "./pdf-metadata";
 import { reportPdfInput } from "./report-pdf-input";
 import { photoFile } from "./store";
@@ -22,7 +22,7 @@ const renderer = requireOptionalNativeModule<{
 }>("LocalPdf");
 
 export async function generatePdf(draft: Draft, signal: AbortSignal) {
-  if (!renderer) throw new Error("El generador requiere el APK de AutoInspect.");
+  if (!renderer) throw new Error(`El generador requiere el APK de ${appName}.`);
   if (signal.aborted) throw new Error("Generación cancelada.");
   const jobId = newId();
   const payload = reportPdfInput(draft, formatDate(draft.date), file => photoFile(file).uri);
@@ -125,7 +125,7 @@ export function PdfPreview({ uri, onError }: { uri: string; onError(): void }) {
     return () => { active = false; };
   }, [uri, onError, retry]);
 
-  if (!renderer) return <Text>El visor nativo requiere el APK de AutoInspect.</Text>;
+  if (!renderer) return <Text>El visor nativo requiere el APK de {appName}.</Text>;
   if (failed || count === 0) return <View style={{ gap: 8 }}>
     <Text style={styles.muted}>No se pudo mostrar el PDF. Puedes guardar o compartir el archivo.</Text>
     <Button label="Reintentar vista" onPress={() => setRetry(value => value + 1)} />

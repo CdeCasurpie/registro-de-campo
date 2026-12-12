@@ -5,6 +5,7 @@ export { emptyCatalogs } from "./catalogs";
 export type { Catalogs, Choice, Option, PenaltyChoice } from "./catalogs";
 
 export const appVersion = appConfig.expo.version;
+export const appName = appConfig.expo.name;
 export const maxPhotos = 12;
 export const now = () => Math.floor(Date.now() / 1000);
 export const newId = () => randomUUID();

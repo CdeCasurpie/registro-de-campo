@@ -19,15 +19,22 @@ import kotlin.math.min
 
 private const val PAGE_WIDTH = 595
 private const val PAGE_HEIGHT = 842
-private const val MARGIN = 54
-private const val CONTENT_TOP = 105
+private const val MARGIN = 62
+private const val CONTENT_TOP = 101
 private const val CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
 private const val CONTENT_BOTTOM = 770
 private const val MAX_PHOTO_EDGE = 1400
-private const val SECTION_HEIGHT = 25
-private const val SECTION_GAP = 16
-private const val SECTION_AFTER = 10
-private const val CARD_PADDING = 12
+private const val SECTION_GAP = 18
+private const val SECTION_AFTER = 8
+private const val SECTION_INSET = 16
+private const val SECTION_PADDING = 4
+private const val EVIDENCE_HEADING = "EVIDENCIA FOTOGRÁFICA"
+private const val FIGURE_GAP = 20
+private const val EVIDENCE_TEXT_WIDTH = 198
+private const val EVIDENCE_GUTTER = 16
+private const val EVIDENCE_IMAGE_WIDTH = CONTENT_WIDTH - EVIDENCE_TEXT_WIDTH - EVIDENCE_GUTTER
+private const val EVIDENCE_IMAGE_HEIGHT = 255f
+private const val DESCRIPTION_GAP = 6
 private const val DOCUMENT_LABEL = "INFORME DE INSPECCIÓN TÉCNICA"
 private const val ASSET_DIRECTORY = "autoinspect-report"
 
@@ -57,18 +64,10 @@ internal fun writeReportPdf(
     })
     layout.description(report.getString("description"))
 
-    val penalties = report.getJSONArray("penalties")
-    if (penalties.length() > 0) {
-      layout.penalties(List(penalties.length()) { index ->
-        val item = penalties.getJSONObject(index)
-        item.getString("code") to item.getString("description")
-      })
-    }
-
     val photos = report.getJSONArray("photos")
     require(photos.length() in 1..12)
     val root = evidence.canonicalFile
-    for (index in 0 until photos.length()) {
+    val evidencePhotos = List(photos.length()) { index ->
       checkActive()
       val photo = photos.getJSONObject(index)
       val uri = Uri.parse(photo.getString("uri"))
@@ -78,8 +77,18 @@ internal fun writeReportPdf(
       val bitmap = decodeReportPhoto(file) ?: throw UnreadableReportPhoto(index)
       // Keep bounded, sampled bitmaps alive until the PDF writer has consumed all pages.
       bitmaps.add(bitmap)
-      layout.photo(index + 1, photo.getString("title"), photo.getString("description"), bitmap)
+      EvidencePhoto(index + 1, photo.getString("title"), photo.getString("description"), bitmap)
     }
+    layout.photos(evidencePhotos)
+
+    val penalties = report.getJSONArray("penalties")
+    if (penalties.length() > 0) {
+      layout.penalties(List(penalties.length()) { index ->
+        val item = penalties.getJSONObject(index)
+        item.getString("code") to item.getString("description")
+      })
+    }
+
     layout.finishPage()
     checkActive()
     output.outputStream().use { document.writeTo(it) }
@@ -111,6 +120,8 @@ private fun decodeReportPhoto(file: File): Bitmap? {
   })
 }
 
+private data class EvidencePhoto(val number: Int, val title: String, val description: String, val bitmap: Bitmap)
+
 private class ReportLayout(
   private val document: PdfDocument,
   private val regular: Typeface,
@@ -122,32 +133,23 @@ private class ReportLayout(
   private var pageNumber = 0
   private var y = CONTENT_TOP
   private val canvas get() = checkNotNull(activePage).canvas
-  private val ink = Color.rgb(0x16, 0x2D, 0x40)
-  private val muted = Color.rgb(0x42, 0x5C, 0x71)
-  private val blue = Color.rgb(0x5D, 0x7B, 0x93)
-  private val paper = Color.rgb(0xF3, 0xF6, 0xF9)
-  private val band = Color.rgb(0xE7, 0xEE, 0xF4)
-  private val divider = Color.rgb(0xD3, 0xDE, 0xE7)
-  private val decoration = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val ink = Color.rgb(29, 29, 29)
+  private val muted = Color.rgb(82, 82, 82)
+  private val divider = Color.rgb(170, 170, 170)
+  // Slightly darker than the LaTeX template's #5D7B93 for readability in print.
+  private val sectionPaint = Paint().apply { color = Color.rgb(83, 111, 133) }
+  private val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-  private fun fill(left: Float, top: Float, right: Float, bottom: Float, color: Int, radius: Float = 0f) {
-    decoration.color = color
-    canvas.drawRoundRect(left, top, right, bottom, radius, radius, decoration)
+  private fun rule(at: Float, color: Int = divider, thickness: Float = 0.45f) {
+    rulePaint.color = color
+    rulePaint.strokeWidth = thickness
+    canvas.drawLine(MARGIN.toFloat(), at, (PAGE_WIDTH - MARGIN).toFloat(), at, rulePaint)
   }
 
   fun finishPage() {
     val page = activePage ?: return
-    fill(MARGIN.toFloat(), 787f, (PAGE_WIDTH - MARGIN).toFloat(), 787.8f, divider)
-    val folio = "PÁG. ${pageNumber.toString().padStart(2, '0')}"
-    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = muted
-      typeface = bold
-      textSize = 9f
-      textAlign = Paint.Align.RIGHT
-    }
-    canvas.drawText(folio, (PAGE_WIDTH - MARGIN).toFloat(), 807f, footerPaint)
-    drawAt(lines("INSPECCIÓN TÉCNICA", size = 9f, face = bold, color = muted), MARGIN, 799)
+    drawAt(lines(pageNumber.toString(), size = 10f, color = muted, centered = true), MARGIN, 796)
     document.finishPage(page)
     activePage = null
   }
@@ -159,9 +161,8 @@ private class ReportLayout(
     activePage = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
     val logoRight = PAGE_WIDTH - MARGIN.toFloat()
     canvas.drawBitmap(logo, null, RectF(logoRight - 50, 30f, logoRight, 80f), imagePaint)
-    drawAt(lines(DOCUMENT_LABEL, size = 10f, face = bold, color = muted), MARGIN, 51)
-    fill(MARGIN.toFloat(), 88f, logoRight, 89f, divider)
-    fill(MARGIN.toFloat(), 87f, (MARGIN + 44).toFloat(), 90f, blue)
+    if (pageNumber > 1) drawAt(lines("Informe de inspección técnica", size = 10f, color = muted), MARGIN, 51)
+    rule(86f)
     y = CONTENT_TOP
   }
 
@@ -175,7 +176,8 @@ private class ReportLayout(
     size: Float = 11f,
     face: Typeface = regular,
     color: Int = ink,
-    spacing: Float = 2.2f
+    spacing: Float = 2.2f,
+    centered: Boolean = false
   ): StaticLayout {
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       this.color = color
@@ -183,7 +185,7 @@ private class ReportLayout(
       typeface = face
     }
     return StaticLayout.Builder.obtain(value, 0, value.length, paint, width)
-      .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+      .setAlignment(if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
       .setIncludePad(false)
       .setLineSpacing(spacing, 1f)
       .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
@@ -201,43 +203,47 @@ private class ReportLayout(
   }
 
   fun title(value: String) {
-    val block = lines(value, size = 29f, face = bold, spacing = 1f)
+    val block = lines(value, size = 22f, face = bold, spacing = 2f, centered = true)
     nextPage()
+    val label = lines(DOCUMENT_LABEL, size = 10.5f, face = bold, color = muted, centered = true)
+    y += 8
+    drawAt(label, MARGIN, y)
+    y += label.height + 10
     drawAt(block, MARGIN, y)
-    y += block.height + 4
+    y += block.height + 9
   }
 
+  private fun heading(value: String) =
+    lines(value, width = CONTENT_WIDTH - 2 * SECTION_INSET, size = 11f, face = bold, color = Color.WHITE)
+
+  private fun headingSpace(block: StaticLayout) = block.height + 2 * SECTION_PADDING + SECTION_AFTER
+
   private fun section(value: String, followingHeight: Int) {
-    needSpace((if (y == CONTENT_TOP) 0 else SECTION_GAP) + SECTION_HEIGHT + SECTION_AFTER + followingHeight)
+    val block = heading(value)
+    val height = headingSpace(block)
+    needSpace((if (y == CONTENT_TOP) 0 else SECTION_GAP) + height + followingHeight)
     if (y != CONTENT_TOP) y += SECTION_GAP
-    val left = MARGIN.toFloat()
-    fill(left, y.toFloat(), (PAGE_WIDTH - MARGIN).toFloat(), (y + SECTION_HEIGHT).toFloat(), band, 4f)
-    fill(left, (y + 5).toFloat(), left + 3f, (y + SECTION_HEIGHT - 5).toFloat(), blue, 1.5f)
-    val block = lines(value, CONTENT_WIDTH - 24, size = 10.5f, face = bold)
-    drawAt(block, MARGIN + 13, y + (SECTION_HEIGHT - block.height) / 2)
-    y += SECTION_HEIGHT + SECTION_AFTER
+    canvas.drawRect(MARGIN.toFloat(), y.toFloat(), (PAGE_WIDTH - MARGIN).toFloat(),
+      (y + height - SECTION_AFTER).toFloat(), sectionPaint)
+    drawAt(block, MARGIN + SECTION_INSET, y + SECTION_PADDING)
+    y += height
   }
 
   fun details(items: List<Pair<String, String>>) {
-    val gutter = 8
-    val column = (CONTENT_WIDTH - gutter) / 2
-    val width = column - 2 * CARD_PADDING
+    val column = 136
     val rows = items.map { (label, value) ->
-      lines(label, width, size = 9f, face = bold, color = muted) to lines(value, width, size = 12.5f)
-    }.chunked(2)
-    val heights = rows.map { row -> row.maxOf { (label, value) -> label.height + value.height + 25 } }
-    section("DATOS GENERALES", heights.sum() + gutter * (rows.size - 1))
-    rows.forEachIndexed { index, row ->
-      if (index > 0) y += gutter
-      val height = heights[index]
-      row.forEachIndexed { col, (label, value) ->
-        val left = MARGIN + col * (column + gutter)
-        fill(left.toFloat(), y.toFloat(), (left + column).toFloat(), (y + height).toFloat(), paper, 4f)
-        drawAt(label, left + CARD_PADDING, y + 9)
-        drawAt(value, left + CARD_PADDING, y + 13 + label.height)
-      }
-      y += height
+      lines(label, column - 15, face = bold) to lines(value, CONTENT_WIDTH - column)
     }
+    val heights = rows.map { (label, value) -> maxOf(label.height, value.height) + 10 }
+    section("DATOS GENERALES", heights.sum())
+    rule(y.toFloat(), ink, 0.65f)
+    rows.forEachIndexed { index, (label, value) ->
+      drawAt(label, MARGIN, y + 5)
+      drawAt(value, MARGIN + column, y + 5)
+      y += heights[index]
+      if (index != rows.lastIndex) rule(y.toFloat())
+    }
+    rule(y.toFloat(), ink, 0.65f)
   }
 
   fun description(value: String) {
@@ -248,13 +254,13 @@ private class ReportLayout(
 
   fun penalties(values: List<Pair<String, String>>) {
     values.forEachIndexed { index, (code, description) ->
-      val label = lines(code, size = 10f, face = bold, color = muted)
+      val label = lines(code, face = bold)
       val body = lines(description)
       val minHeight = label.height + 4 + body.getLineTop(min(2, body.lineCount))
       if (index == 0) section("PENALIDADES", minHeight)
       else if (y + minHeight > CONTENT_BOTTOM) {
         nextPage()
-        section("PENALIDADES · CONTINUACIÓN", minHeight)
+        section("PENALIDADES (CONTINUACIÓN)", minHeight)
       }
       drawAt(label, MARGIN, y)
       y += label.height + 4
@@ -270,7 +276,7 @@ private class ReportLayout(
     return end
   }
 
-  private fun text(block: StaticLayout, from: Int = 0, continued: (() -> Unit)? = null, left: Int = MARGIN) {
+  private fun text(block: StaticLayout, from: Int = 0, continued: (() -> Unit)? = null) {
     var start = from
     while (start < block.lineCount) {
       checkActive()
@@ -281,51 +287,90 @@ private class ReportLayout(
       }
       val end = lastLineThatFits(block, start, CONTENT_BOTTOM - y)
       check(end > start)
-      drawAt(block, left, y, start, end)
+      drawAt(block, MARGIN, y, start, end)
       y += block.getLineTop(end) - offset
       start = end
     }
   }
 
-  fun photo(number: Int, title: String, description: String, bitmap: Bitmap) {
-    val innerWidth = CONTENT_WIDTH - 2 * CARD_PADDING
-    val figure = "FIGURA ${number.toString().padStart(2, '0')}"
-    val label = lines(figure, innerWidth, size = 9f, face = bold, color = muted)
-    val caption = lines(title, innerWidth, size = 13f, face = bold)
-    val block = lines(description, innerWidth)
-    val scale = min(min(innerWidth.toFloat(), 420f) / bitmap.width, 282f / bitmap.height)
-    val width = bitmap.width * scale
-    val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
-    val captionArea = CARD_PADDING * 2 + height + 6 + label.height + 4 + caption.height + 5
-    val frame = captionArea + CARD_PADDING
-    val maxTextHeight = CONTENT_BOTTOM - CONTENT_TOP - SECTION_HEIGHT - SECTION_AFTER - frame
-    val reserve = if (block.height <= maxTextHeight) block.height else block.getLineTop(min(2, block.lineCount))
-    val figureHeight = frame + reserve
-    if (number == 1) {
-      section("EVIDENCIA FOTOGRÁFICA", figureHeight)
-    } else if (y + figureHeight > CONTENT_BOTTOM) {
-      nextPage()
-      section("EVIDENCIA FOTOGRÁFICA · CONTINUACIÓN", figureHeight)
+  private data class Figure(
+    val photo: EvidencePhoto,
+    val caption: StaticLayout,
+    val description: StaticLayout,
+    val imageWidth: Float,
+    val size: EvidenceFigureSize
+  )
+
+  fun photos(photos: List<EvidencePhoto>) {
+    val figures = photos.map { photo ->
+      val caption = lines("Figura ${photo.number}. ${photo.title}", EVIDENCE_TEXT_WIDTH, face = bold)
+      val description = lines(photo.description, EVIDENCE_TEXT_WIDTH, size = 10.5f)
+      val bitmap = photo.bitmap
+      val scale = min(EVIDENCE_IMAGE_WIDTH.toFloat() / bitmap.width, EVIDENCE_IMAGE_HEIGHT / bitmap.height)
+      val lead = caption.height + DESCRIPTION_GAP
+      val firstLines = description.getLineTop(min(2, description.lineCount))
+      Figure(photo, caption, description, bitmap.width * scale,
+        EvidenceFigureSize(bitmap.height * scale, lead + description.height, lead + firstLines))
     }
-    val end = lastLineThatFits(block, 0, CONTENT_BOTTOM - y - frame)
-    val cardBottom = y + frame + block.getLineTop(end)
-    fill(MARGIN.toFloat(), y.toFloat(), (PAGE_WIDTH - MARGIN).toFloat(), cardBottom.toFloat(), paper, 5f)
-    val imageTop = (y + CARD_PADDING).toFloat()
-    val imageLeft = (PAGE_WIDTH - width) / 2
-    canvas.drawBitmap(bitmap, null, RectF(imageLeft, imageTop, imageLeft + width, imageTop + height), imagePaint)
-    val textLeft = MARGIN + CARD_PADDING
-    val labelTop = y + CARD_PADDING + height + CARD_PADDING + 6
-    drawAt(label, textLeft, labelTop)
-    drawAt(caption, textLeft, labelTop + label.height + 4)
-    if (end > 0) drawAt(block, textLeft, y + captionArea, end = end)
-    y = cardBottom
-    if (end < block.lineCount) {
-      val continuation = { section("$figure · CONTINUACIÓN", block.getLineTop(1)) }
-      nextPage()
-      continuation()
-      // Retain the card's inner alignment on subsequent pages.
-      text(block, end, continuation, textLeft)
+    var index = 0
+    var lastImagePage = 0
+    while (index < figures.size) {
+      checkActive()
+      val first = figures[index]
+      val second = figures.getOrNull(index + 1)
+      val label = if (index == 0) EVIDENCE_HEADING else "$EVIDENCE_HEADING (CONTINUACIÓN)"
+      val headerHeight = headingSpace(heading(label))
+      if (pageNumber == lastImagePage) nextPage()
+      fun plan(): EvidencePage? {
+        val freshPage = y == CONTENT_TOP
+        val available = CONTENT_BOTTOM - y - headerHeight - (if (freshPage) 0 else SECTION_GAP)
+        return planEvidencePage(first.size, second?.size, available, FIGURE_GAP, freshPage, startingEvidence = index == 0)
+      }
+
+      val overflow = mutableListOf<Pair<Figure, Int>>()
+      val page = plan() ?: run {
+        nextPage()
+        checkNotNull(plan())
+      }
+      val secondHeight = page.secondHeight
+      section(label, page.firstHeight + (secondHeight?.let { FIGURE_GAP + it } ?: 0))
+      overflow.add(first to drawFigure(first, page.percent, page.firstHeight))
+      index++
+      if (secondHeight != null && second != null) {
+        y += FIGURE_GAP
+        overflow.add(second to drawFigure(second, page.percent, secondHeight))
+        index++
+      }
+      lastImagePage = pageNumber
+
+      // The pair stays together even when a long observation has to continue.
+      val remaining = overflow.filter { (figure, end) -> end < figure.description.lineCount }
+      if (remaining.isNotEmpty()) {
+        nextPage()
+        remaining.forEach { (figure, end) ->
+          val continuation = {
+            section("FIGURA ${figure.photo.number} (CONTINUACIÓN)", figure.description.getLineTop(end + 1) -
+              figure.description.getLineTop(end))
+          }
+          continuation()
+          text(figure.description, from = end, continued = continuation)
+        }
+      }
     }
-    y += 16
+  }
+
+  private fun drawFigure(figure: Figure, percent: Int, rowHeight: Int): Int {
+    checkActive()
+    val width = figure.imageWidth * percent / 100f
+    val height = figure.size.scaledImageHeight(percent)
+    val imageTop = y.toFloat()
+    val imageLeft = MARGIN + EVIDENCE_TEXT_WIDTH + EVIDENCE_GUTTER + (EVIDENCE_IMAGE_WIDTH - width) / 2
+    canvas.drawBitmap(figure.photo.bitmap, null, RectF(imageLeft, imageTop, imageLeft + width, imageTop + height), imagePaint)
+    drawAt(figure.caption, MARGIN, y)
+    val descriptionOffset = figure.caption.height + DESCRIPTION_GAP
+    val end = lastLineThatFits(figure.description, 0, rowHeight - descriptionOffset)
+    if (end > 0) drawAt(figure.description, MARGIN, y + descriptionOffset, end = end)
+    y += rowHeight
+    return end
   }
 }

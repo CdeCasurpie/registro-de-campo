@@ -18,10 +18,10 @@ test("envía al módulo nativo el texto y las rutas de 12 fotos, sin codificar i
   const data = reportPdfInput(draft, "11/12/2026", file => `file:///evidence/${file}`);
   assert.equal(data.title, "Inspección eléctrica");
   assert.deepEqual(data.details, [
-    { label: "CONTRATA", value: "Contrata Sur" },
-    { label: "DEPARTAMENTO", value: "Lima" },
-    { label: "FECHA DEL INFORME", value: "11/12/2026" },
-    { label: "PREPARADO POR", value: "Técnica de prueba" },
+    { label: "Contrata", value: "Contrata Sur" },
+    { label: "Departamento", value: "Lima" },
+    { label: "Fecha del informe", value: "11/12/2026" },
+    { label: "Preparado por", value: "Técnica de prueba" },
   ]);
   assert.equal(data.description, "Línea 1\nLínea 2 & notas.");
   assert.equal(data.photos.length, 12);
@@ -33,7 +33,7 @@ test("envía al módulo nativo el texto y las rutas de 12 fotos, sin codificar i
 test("muestra el alias editado en el informe, sin incluir el celular ni el perfil actual", () => {
   const data = reportPdfInput({ ...draft, author: "  Equipo   Norte ", phone: "+51999999999" },
     "11/12/2026", file => file);
-  assert.equal(data.details.find(row => row.label === "PREPARADO POR").value, "Equipo Norte");
+  assert.equal(data.details.find(row => row.label === "Preparado por").value, "Equipo Norte");
   assert.doesNotMatch(JSON.stringify(data), /Técnica de prueba|51999999999/);
 });
 

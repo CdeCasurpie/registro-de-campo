@@ -4,7 +4,7 @@
 
 App Android de inspecciones y panel administrativo. El bot anterior no forma parte de este repositorio.
 
-- `mobile/`: Expo y TypeScript. Perfil local → Informes → Datos → Fotos → Resultado. Desde **Mi perfil** se cambia el nombre o alias para informes nuevos, y desde **Datos → Preparado por** se cambia el autor de cada informe. El celular no se incluye en el PDF. Borradores en SQLite, fotos y PDFs en el almacenamiento privado de la app. El módulo `local-pdf` usa `PdfDocument` y moderniza el diseño de `informe_tecnico.tex`: logo, encabezados azules, ficha de datos y figuras numeradas. Usa Liberation Serif, compatible en métricas con Times New Roman. El visor usa `PdfRenderer`. No requiere LaTeX, WebView ni Internet; se requiere un APK propio, no Expo Go.
+- `mobile/`: Expo y TypeScript. Perfil local → Informes → Datos → Fotos → Resultado. Desde **Mi perfil** se cambia el nombre o alias para informes nuevos, y desde **Datos → Preparado por** se cambia el autor de cada informe. El celular no se incluye en el PDF. Borradores en SQLite, fotos y PDFs en el almacenamiento privado de la app. El módulo `local-pdf` usa `PdfDocument` para generar informes A4: logo, tabla con líneas finas, barras rectangulares azul grisáceo como en la plantilla original y pies de figura. Usa Liberation Serif, compatible en métricas con Times New Roman. El visor usa `PdfRenderer`. No requiere LaTeX, WebView ni Internet; se requiere un APK propio, no Expo Go.
 - `server/`: FastAPI, Jinja y PostgreSQL. Mantiene catálogos, vinculaciones y actividad. No existe un endpoint para subir fotos o PDFs. El nombre, celular y textos libres nunca forman parte de la sincronización.
 
 ## Panel en local
