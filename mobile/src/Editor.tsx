@@ -17,8 +17,8 @@ import { Button, CatalogField, Dialog, Field, Header, styles } from "./ui";
 
 const labels = ["Datos", "Fotos", "Resultado"] as const;
 
-export function Editor({ row, catalogs, close, onSaved, resumed }: {
-  row: ReportRow; catalogs: Catalogs; close(): void; onSaved(): void; resumed?: { failed: boolean };
+export function Editor({ row, catalogs, profileName, close, onSaved, resumed }: {
+  row: ReportRow; catalogs: Catalogs; profileName: string; close(): void; onSaved(): void; resumed?: { failed: boolean };
 }) {
   const [draft, setDraft] = useState(row.draft);
   const [saved, setSaved] = useState<SavedReport | null>(row.saved);
@@ -92,20 +92,23 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
     if (storedUri) return;
     let active = true;
     let file: string | undefined;
+    const generation = new AbortController();
     setPreparing(true);
-    generatePdf(draft).then(uri => {
+    generatePdf(draft, generation.signal).then(uri => {
       file = uri;
       if (active) setPreview({ uri, payload });
       else discardPreview(uri);
     }).catch(error => {
       if (!active) return;
-      setMessage(error instanceof DeadlineExceeded
-        ? "El PDF tardó demasiado. Vuelve a intentarlo."
-        : "No se pudo preparar el PDF. Vuelve a intentarlo.");
+      if (error instanceof DeadlineExceeded) setMessage("El PDF tardó demasiado. Tu borrador sigue guardado. Vuelve a intentarlo.");
+      else if (error && typeof error === "object" && "code" in error && error.code === "ERR_REPORT_PHOTO") {
+        setMessage("No se pudo leer una de las fotos. Vuelve a añadirla desde Fotos.");
+      } else setMessage("No se pudo preparar el PDF. Tu borrador sigue guardado. Vuelve a intentarlo.");
       void recordError("PDF_GENERATION_FAILED");
     }).finally(() => { if (active) setPreparing(false); });
     return () => {
       active = false;
+      generation.abort();
       if (file) discardPreview(file);
     };
   }, [draft, payload, step, storedUri, retry]);
@@ -240,7 +243,11 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
               update(withoutPenalties);
             }
           }} />
-        <Text style={styles.muted}>Preparado por: {draft.author}</Text>
+        <Field label="Preparado por" value={draft.author} maxLength={100} autoCapitalize="words"
+          onChangeText={author => update({ ...draft, author })} />
+        <Text style={styles.muted}>Este nombre o alias aparecerá en el PDF de este informe.</Text>
+        {draft.author.trim() !== profileName && <Button label="Usar el nombre de mi perfil"
+          onPress={() => update({ ...draft, author: profileName })} />}
         <Text style={styles.muted}>Fecha: {formatDate(draft.date)}</Text>
       </ScrollView>}
       {step === 1 && <>
@@ -272,10 +279,12 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
       </>}
       {step === 2 && <View style={[styles.section, { flex: 1 }]}>
         <Text style={styles.heading} accessibilityRole="header">Resultado</Text>
+        <Text style={styles.muted}>Nombre visible en el PDF: {draft.author.trim()}</Text>
         {message ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{message}</Text> : null}
         <View style={[styles.row, { flexWrap: "wrap" }]}>
           {storedUri ? <Button label="Compartir PDF" onPress={() => void openExport()} />
             : <Button label="Guardar informe" primary disabled={busy || !currentPreview} onPress={() => void save()} />}
+          <Button label="Editar autor en Datos" disabled={busy} onPress={() => go(0)} />
           {!preparing && !pdfUri ? <Button label="Reintentar" onPress={() => { setMessage(""); setRetry(value => value + 1); }} /> : null}
         </View>
         {preparing ? <View style={styles.row}>

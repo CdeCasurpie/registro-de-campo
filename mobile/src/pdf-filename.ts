@@ -23,5 +23,9 @@ export function normalizePdfFilename(value: string, fallback = "Informe.pdf") {
 export function defaultPdfFilename(contractor: string, date: string, title: string) {
   const [year, month, day] = date.split("-");
   const label = day && year && months[Number(month) - 1] ? `${day}${months[Number(month) - 1]}${year.slice(-2)}` : date;
-  return normalizePdfFilename(`${contractor.trim() || "Contrata"}_${label}_${title.trim() || "Informe"}`);
+  const name = contractor.trim() || "Contrata";
+  const subject = title.trim() || "Informe";
+  const full = `${name}_${label}_${subject}`;
+  // Leave space for the report date and title even if the contractor name uses many UTF-8 bytes.
+  return normalizePdfFilename(limitBytes(full, 180) === full ? full : `${limitBytes(name, 80).trimEnd()}_${label}_${subject}`);
 }

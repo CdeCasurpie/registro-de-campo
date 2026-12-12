@@ -1,65 +1,44 @@
 import { requireOptionalNativeModule } from "expo";
 import { EncodingType, File, Paths } from "expo-file-system";
-import { printToFileAsync } from "expo-print";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Text, useWindowDimensions, View } from "react-native";
 import { withDeadline } from "./deadline";
 import { Draft, formatDate, newId } from "./model";
 import { addReportMetadata } from "./pdf-metadata";
+import { reportPdfInput } from "./report-pdf-input";
 import { photoFile } from "./store";
 import { Button, styles } from "./ui";
 
-const escape = (text: string) => text.replace(/[&<>"']/g, char => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-}[char] ?? char));
-
-const generationTimeout = 40_000;
+const generationTimeout = 30_000;
 const attributionTimeout = 6_000;
 const previewTimeout = 12_000;
 
-async function printDraft(draft: Draft) {
-  const evidence: string[] = [];
-  for (const [index, photo] of draft.photos.entries()) {
-    const data = await photoFile(photo.file).base64();
-    evidence.push(`<div class="photo">
-      <h3>${index + 1}. ${escape(photo.title.trim())}</h3>
-      <img src="data:image/jpeg;base64,${data}" alt="">
-      <p>${escape(photo.description.trim())}</p>
-    </div>`);
+type PageImage = { uri: string; ratio: number };
+const renderer = requireOptionalNativeModule<{
+  generateReport(jobId: string, payload: string): Promise<string>;
+  cancelReport(jobId: string): void;
+  pageCount(uri: string): Promise<number>;
+  renderPage(uri: string, index: number, requestedWidth: number): Promise<PageImage>;
+}>("LocalPdf");
+
+export async function generatePdf(draft: Draft, signal: AbortSignal) {
+  if (!renderer) throw new Error("El generador requiere el APK de AutoInspect.");
+  if (signal.aborted) throw new Error("Generación cancelada.");
+  const jobId = newId();
+  const payload = reportPdfInput(draft, formatDate(draft.date), file => photoFile(file).uri);
+  const cancel = () => {
+    try { renderer.cancelReport(jobId); } catch { /* Native work may have already finished. */ }
+  };
+  signal.addEventListener("abort", cancel);
+  try {
+    const task = renderer.generateReport(jobId, JSON.stringify(payload));
+    return await withDeadline(task, generationTimeout, discardPreview);
+  } catch (error) {
+    cancel();
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", cancel);
   }
-  const details = [
-    ["Título", draft.title.trim()], ["Fecha", formatDate(draft.date)],
-    ["Departamento", draft.department.name.trim()], ["Contrata", draft.contractor.name.trim()],
-    ["Preparado por", draft.author],
-  ].map(([label, value]) => `<tr><th>${label}</th><td>${escape(value)}</td></tr>`).join("");
-  const penalties = (draft.penalties ?? []).map(item =>
-    `<li><strong>${escape(item.code)}</strong> · ${escape(item.description)}</li>`).join("");
-
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
-    @page { size: A4; margin: 15mm; }
-    body { margin: 0; color: #222; font: 11pt sans-serif; overflow-wrap: anywhere; }
-    h1 { font-size: 19pt; }
-    h2 { font-size: 14pt; break-after: avoid; }
-    h3 { font-size: 11pt; margin: 0 0 8px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 7px; border-bottom: 1px solid #ccc; text-align: left; vertical-align: top; }
-    th { width: 30%; }
-    p { white-space: pre-wrap; }
-    .photo { break-inside: avoid; page-break-inside: avoid; margin-bottom: 14pt; }
-    img { display: block; max-width: 100%; max-height: 290pt; }
-  </style></head><body>
-    <h1>Informe de inspección técnica</h1>
-    <table>${details}</table>
-  <h2>Descripción general</h2><p>${escape(draft.description.trim())}</p>
-    ${penalties ? `<h2>Penalidades</h2><ul>${penalties}</ul>` : ""}
-    <h2>Evidencia fotográfica</h2>${evidence.join("")}
-  </body></html>`;
-  const result = await printToFileAsync({ html, width: 595, height: 842 });
-  return result.uri;
-}
-
-export function generatePdf(draft: Draft) {
-  return withDeadline(printDraft(draft), generationTimeout, discardPreview);
 }
 
 export async function preparePdfForSave(previewUri: string, draft: Draft) {
@@ -67,7 +46,7 @@ export async function preparePdfForSave(previewUri: string, draft: Draft) {
   const copy = new File(Paths.cache, `credited-${newId()}.pdf`);
   try {
     const metadata = new File(previewUri).base64().then(base64 =>
-      addReportMetadata(base64, draft.title.trim(), draft.author));
+      addReportMetadata(base64, draft.title.trim(), draft.author.trim()));
     const updated = await withDeadline(metadata, attributionTimeout);
     copy.create();
     copy.write(updated, { encoding: EncodingType.Base64 });
@@ -85,12 +64,6 @@ export function discardPreview(uri: string) {
   } catch { /* cache files can be reclaimed by Android */ }
 }
 
-type PageImage = { base64: string; ratio: number };
-const renderer = requireOptionalNativeModule<{
-  pageCount(uri: string): Promise<number>;
-  renderPage(uri: string, index: number, requestedWidth: number): Promise<PageImage>;
-}>("LocalPdf");
-
 function PdfPage({ uri, index, width, onError }: {
   uri: string; index: number; width: number; onError(): void;
 }) {
@@ -99,21 +72,29 @@ function PdfPage({ uri, index, width, onError }: {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
+    let cached: string | undefined;
     setImage(null);
     setFailed(false);
     if (!renderer) return;
-    withDeadline(renderer.renderPage(uri, index, width), previewTimeout).then(result => {
-      if (active) setImage(result);
+    withDeadline(renderer.renderPage(uri, index, width), previewTimeout, result => discardPreview(result.uri)).then(result => {
+      if (active) {
+        cached = result.uri;
+        setImage(result);
+      } else discardPreview(result.uri);
     }).catch(() => {
       if (!active) return;
       setFailed(true);
       onError();
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      if (cached) discardPreview(cached);
+    };
   }, [uri, index, width, onError, retry]);
 
-  if (image) {
-    return <Image source={{ uri: `data:image/jpeg;base64,${image.base64}` }}
+  if (image && !failed) {
+    return <Image source={{ uri: image.uri }}
+      onError={() => { setFailed(true); onError(); }}
       style={{ width: "100%", aspectRatio: image.ratio, backgroundColor: "#fff" }}
       accessibilityLabel={`Página ${index + 1}`} />;
   }

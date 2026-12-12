@@ -14,3 +14,9 @@ test("el nombre editado no puede crear rutas, una doble extensión ni nombres va
   assert.equal(normalizePdfFilename(".../?.pdf", "Alternativo.pdf"), "Alternativo.pdf");
   assert.ok(Buffer.byteLength(normalizePdfFilename("📋".repeat(100))) <= 184);
 });
+
+test("un nombre de contrata largo no elimina la fecha ni el título del informe", () => {
+  const name = defaultPdfFilename("📋".repeat(100), "2026-12-11", "Inspección eléctrica");
+  assert.ok(name.endsWith("_11Dic26_Inspección eléctrica.pdf"));
+  assert.ok(Buffer.byteLength(name) <= 184);
+});

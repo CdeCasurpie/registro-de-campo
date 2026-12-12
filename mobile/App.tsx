@@ -12,9 +12,11 @@ import { cleanOrphans, getCatalogs, getProfile, getReports, putDraft, putProfile
 import { getPairing, hasServer, pair, sync } from "./src/sync";
 import { Button, Dialog, Field, Header, styles } from "./src/ui";
 
-function Setup({ done }: { done(profile: Profile): void }) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+function ProfileForm({ current, done, cancel }: {
+  current?: Profile; done(profile: Profile): void; cancel?(): void;
+}) {
+  const [name, setName] = useState(current?.name ?? "");
+  const [phone, setPhone] = useState(current?.phone ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +24,7 @@ function Setup({ done }: { done(profile: Profile): void }) {
     const profile = { name: name.trim(), phone: phone.trim() };
     const digits = profile.phone.replace(/\D/g, "");
     if (!profile.name || !/^[+0-9 ()-]+$/.test(profile.phone) || digits.length < 7 || digits.length > 15) {
-      setError("Escribe tu nombre y un número de celular válido.");
+      setError("Escribe un nombre o alias y un número de celular válido.");
       return;
     }
     setError("");
@@ -35,17 +37,21 @@ function Setup({ done }: { done(profile: Profile): void }) {
     } finally { setBusy(false); }
   }
 
-  return <>
-    <Header />
+  const form =
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { gap: 14 }]}>
-      <Text accessibilityRole="header" style={styles.heading}>Identifícate</Text>
-      <Field label="Nombre de usuario" value={name} onChangeText={setName} maxLength={100} autoCapitalize="words" />
-      <Field label="Número de celular" value={phone} onChangeText={setPhone} maxLength={22} keyboardType="phone-pad" />
-      <Text style={styles.muted}>Tus datos se quedan en este teléfono.</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{current ? "Mi perfil" : "Configura tu perfil"}</Text>
+      <Field label="Nombre o alias" value={name} onChangeText={setName} maxLength={100}
+        autoCapitalize="words" editable={!busy} />
+      <Text style={styles.muted}>Este nombre aparecerá como «Preparado por» en los informes nuevos. Puedes usar un alias o cambiarlo en cada informe.</Text>
+      <Field label="Número de celular" value={phone} onChangeText={setPhone} maxLength={22}
+        keyboardType="phone-pad" editable={!busy} />
+      <Text style={styles.muted}>El celular se queda en este teléfono y no aparece en el PDF.</Text>
+      {current && <Text style={styles.muted}>Los borradores y PDF existentes conservan el nombre que tenían.</Text>}
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-      <Button label="Entrar" primary large onPress={() => void submit()} disabled={busy} />
-    </ScrollView>
-  </>;
+      <Button label={current ? "Guardar perfil" : "Entrar"} primary large onPress={() => void submit()} disabled={busy} />
+      {cancel && <Button label="Cancelar" onPress={cancel} disabled={busy} />}
+    </ScrollView>;
+  return cancel ? <Dialog onClose={() => { if (!busy) cancel(); }}>{form}</Dialog> : <><Header />{form}</>;
 }
 
 function LinkDevice({ dismiss, linked }: { dismiss(): void; linked(): void }) {
@@ -84,6 +90,7 @@ function Application() {
   const [editing, setEditing] = useState<ReportRow | null>(null);
   const [resumed, setResumed] = useState<{ failed: boolean }>();
   const [linking, setLinking] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [linked, setLinked] = useState(false);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -166,14 +173,17 @@ function Application() {
         : <ActivityIndicator accessibilityLabel="Cargando informes" color="#444" />}
     </View>
   </>;
-  if (!profile) return <Setup done={setProfile} />;
+  if (!profile) return <ProfileForm done={setProfile} />;
   if (editing) return <Editor key={editing.draft.id} row={editing} catalogs={catalogs}
-    close={closeEditor} onSaved={() => void refresh()} resumed={resumed} />;
+    profileName={profile.name} close={closeEditor} onSaved={() => void refresh()} resumed={resumed} />;
 
   return <>
     <Header />
     <View style={styles.section}>
-      <Text accessibilityRole="header" style={styles.heading}>Informes</Text>
+      <View style={[styles.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
+        <Text accessibilityRole="header" style={styles.heading}>Informes</Text>
+        <Button label="Mi perfil" onPress={() => setEditingProfile(true)} disabled={creating} />
+      </View>
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
     </View>
     <FlatList style={{ flex: 1 }} data={rows} keyExtractor={row => row.draft.id}
@@ -196,6 +206,10 @@ function Application() {
       setLinked(true);
       setLinking(false);
       void refresh();
+    }} />}
+    {editingProfile && <ProfileForm current={profile} cancel={() => setEditingProfile(false)} done={updated => {
+      setProfile(updated);
+      setEditingProfile(false);
     }} />}
   </>;
 }

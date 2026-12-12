@@ -1,6 +1,6 @@
 {
   "name": "autoinspect-mobile",
-  "version": "1.1.1",
+  "version": "1.1.4",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -18,7 +18,6 @@
     "expo-image-manipulator": "~56.0.26",
     "expo-image-picker": "~56.0.25",
     "expo-network": "~56.0.5",
-    "expo-print": "~56.0.4",
     "expo-secure-store": "~56.0.4",
     "expo-sharing": "~56.0.27",
     "expo-sqlite": "~56.0.6",

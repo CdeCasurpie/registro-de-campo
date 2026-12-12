@@ -62,6 +62,7 @@ export function checkDetails(draft: Draft) {
   if (!draft.department.name.trim()) return "Elige o escribe el departamento.";
   if (!draft.contractor.name.trim()) return "Elige o escribe la contrata.";
   if (!draft.description.trim()) return "Escribe una descripción general.";
+  if (!draft.author.trim()) return "Escribe un nombre o alias en «Preparado por».";
   return null;
 }
 
