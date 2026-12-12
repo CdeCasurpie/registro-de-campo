@@ -2,6 +2,11 @@
 {% block title %}Vinculaciones · AutoInspect{% endblock %}
 {% block body %}
 <h2>Vinculaciones</h2>
+{% if short_codes %}
+<p>Los códigos son de seis dígitos, de un solo uso, y vencen en 15 minutos.</p>
+{% else %}
+<p>Se emiten códigos compatibles con los APK anteriores. Los códigos de seis dígitos se habilitan con la actualización.</p>
+{% endif %}
 <form class="row" method="post" action="/admin/activations">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Código del técnico <input name="alias" placeholder="TEC-014" required maxlength="32"></label>

@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import insert, select, update
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -26,18 +26,16 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from .db import Activation, AuditEvent, CatalogItem, Device, Settings, database_engine
+from .activation import activation_hash, allow_short_attempt, digest, issue_activation, refund_short_attempt, window_seconds
+from .db import Activation, AuditEvent, CatalogItem, DepartmentContractor, Device, Penalty, Settings, database_engine
 from .schemas import AuditBatch, PairRequest, ReportSaved
 
 KINDS = {"department": "Departamentos", "contractor": "Contratas"}
 ALIAS_RE = re.compile(r"TEC-[0-9]{2,8}\Z")
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{43}\Z")
+PENALTY_RE = re.compile(r"[A-Z0-9][A-Z0-9._/-]{0,31}\Z")
 ROOT = Path(__file__).resolve().parent
 Schema = TypeVar("Schema", bound=BaseModel)
-
-
-def digest(value: str) -> str:
-    return hashlib.sha256(value.encode("ascii")).hexdigest()
 
 
 def now() -> int:
@@ -161,12 +159,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         items = db.scalars(select(CatalogItem).where(CatalogItem.kind == kind).order_by(
             CatalogItem.normalized,
         )).all()
-        return {
+        context = {
             "kind": kind,
             "section": KINDS[kind],
             "items": [item for item in items if item.active],
             "inactive_items": [item for item in items if not item.active],
         }
+        if kind == "contractor":
+            context["departments"] = db.scalars(select(CatalogItem).where(
+                CatalogItem.kind == "department", CatalogItem.active,
+            ).order_by(CatalogItem.normalized, CatalogItem.id)).all()
+            links: dict[str, set[str]] = {}
+            for link in db.scalars(select(DepartmentContractor)):
+                links.setdefault(link.contractor_id, set()).add(link.department_id)
+            context["links"] = links
+        return context
 
     @app.get("/admin/catalog/{kind}")
     def catalog_page(request: Request, kind: str, db: Session = Depends(session)):
@@ -216,24 +223,104 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db.commit()
         return RedirectResponse(f"/admin/catalog/{kind}", 303)
 
+    @app.post("/admin/catalog/contractor/{item_id}/departments")
+    def set_contractor_departments(
+        request: Request, item_id: UUID, csrf: str = Form(),
+        department_ids: list[UUID] | None = Form(None), db: Session = Depends(session),
+    ):
+        check_form(request, csrf)
+        contractor = db.get(CatalogItem, str(item_id), with_for_update=True)
+        if contractor is None or contractor.kind != "contractor" or not contractor.active:
+            raise HTTPException(404)
+        selected = {str(department_id) for department_id in department_ids or []}
+        departments = select(CatalogItem.id).where(CatalogItem.kind == "department", CatalogItem.active)
+        if selected != set(db.scalars(departments.where(CatalogItem.id.in_(selected)))):
+            return render(request, "catalog.html", 422, error="Elige departamentos activos.",
+                          **catalog_context(db, "contractor"))
+        current = set(db.scalars(select(DepartmentContractor.department_id).where(
+            DepartmentContractor.contractor_id == contractor.id,
+            DepartmentContractor.department_id.in_(departments),
+        )))
+        if current - selected:
+            db.execute(delete(DepartmentContractor).where(
+                DepartmentContractor.contractor_id == contractor.id,
+                DepartmentContractor.department_id.in_(current - selected),
+            ))
+        db.add_all(DepartmentContractor(contractor_id=contractor.id, department_id=department_id)
+                   for department_id in selected - current)
+        db.commit()
+        return RedirectResponse("/admin/catalog/contractor", 303)
+
+    def penalty_context(db: Session) -> dict:
+        options = db.scalars(select(Penalty).order_by(Penalty.code)).all()
+        return {"items": [item for item in options if item.active],
+                "inactive_items": [item for item in options if not item.active]}
+
+    @app.get("/admin/penalties")
+    def penalties_page(request: Request, db: Session = Depends(session)):
+        if not signed_in(request):
+            return RedirectResponse("/admin/login", 303)
+        return render(request, "penalties.html", **penalty_context(db))
+
+    @app.post("/admin/penalties")
+    def save_penalty(
+        request: Request, csrf: str = Form(), code: str = Form(), description: str = Form(),
+        item_id: UUID | None = Form(None), db: Session = Depends(session),
+    ):
+        check_form(request, csrf)
+        code, description = code.strip().upper(), " ".join(description.split())
+        if not PENALTY_RE.fullmatch(code) or not 1 <= len(description) <= 200:
+            return render(request, "penalties.html", 422, error="Escribe un código válido y una descripción de hasta 200 caracteres.",
+                          **penalty_context(db))
+        if item_id:
+            item = db.get(Penalty, str(item_id))
+            if item is None:
+                raise HTTPException(404)
+        else:
+            item = Penalty(id=str(uuid4()), active=True)
+            db.add(item)
+        item.code, item.description = code, description
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return render(request, "penalties.html", 409, error="Ese código de penalidad ya existe.",
+                          **penalty_context(db))
+        return RedirectResponse("/admin/penalties", 303)
+
+    @app.post("/admin/penalties/{item_id}/visibility")
+    def penalty_visibility(
+        request: Request, item_id: UUID, csrf: str = Form(),
+        active: bool = Form(), db: Session = Depends(session),
+    ):
+        check_form(request, csrf)
+        item = db.get(Penalty, str(item_id))
+        if item is None:
+            raise HTTPException(404)
+        item.active = active
+        db.commit()
+        return RedirectResponse("/admin/penalties", 303)
+
     @app.get("/admin/devices")
     def devices_page(request: Request, db: Session = Depends(session)):
         if not signed_in(request):
             return RedirectResponse("/admin/login", 303)
-        return render(request, "devices.html", devices=db.scalars(select(Device).order_by(Device.alias)).all())
+        return render(request, "devices.html", devices=db.scalars(select(Device).order_by(Device.alias)).all(),
+                      short_codes=config.activation_short_codes)
 
     @app.post("/admin/activations")
     def create_activation(request: Request, csrf: str = Form(), alias: str = Form(), db: Session = Depends(session)):
         check_form(request, csrf)
         alias = alias.strip().upper()
         devices = db.scalars(select(Device).order_by(Device.alias)).all()
+        context = {"devices": devices, "short_codes": config.activation_short_codes}
         if not ALIAS_RE.fullmatch(alias):
-            return render(request, "devices.html", 422, devices=devices, error="Usa un código como TEC-014.")
-        code = secrets.token_urlsafe(18)
-        expires_at = now() + 24 * 3600
-        db.add(Activation(code_hash=digest(code), alias=alias, expires_at=expires_at))
-        db.commit()
-        return render(request, "devices.html", devices=devices, code=code, expires_at=expires_at)
+            return render(request, "devices.html", 422, error="Usa un código como TEC-014.", **context)
+        try:
+            code, expires_at = issue_activation(db, config.session_secret, alias, now(), config.activation_short_codes)
+        except RuntimeError:
+            return render(request, "devices.html", 503, error="No se pudo crear el código. Vuelve a intentarlo.", **context)
+        return render(request, "devices.html", code=code, expires_at=expires_at, **context)
 
     @app.post("/admin/devices/{device_id}/revoke")
     def revoke_device(request: Request, device_id: UUID, csrf: str = Form(), db: Session = Depends(session)):
@@ -273,12 +360,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/v1/pair")
     async def pair(request: Request, db: Session = Depends(session)):
         payload = await read_payload(request, PairRequest, 1024)
+        # Use the server's peer address, not a client-supplied identification header.
+        peer = request.client.host if request.client else "unknown"
 
         def pair_device():
             timestamp = now()
+            if len(payload.code) == 6 and not allow_short_attempt(db, config.session_secret, peer, timestamp):
+                raise HTTPException(429, "Demasiados intentos. Espera antes de volver a intentar.",
+                                    headers={"Retry-After": str(window_seconds - timestamp % window_seconds)})
             claim = update(Activation).where(
-                Activation.code_hash == digest(payload.code), Activation.used_at.is_(None),
-                Activation.expires_at >= timestamp,
+                Activation.code_hash == activation_hash(config.session_secret, payload.code), Activation.used_at.is_(None),
+                Activation.expires_at > timestamp,
             )
             if payload.expected_alias:
                 claim = claim.where(Activation.alias == payload.expected_alias)
@@ -287,6 +379,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(400, "Código inválido, vencido, utilizado o de otro técnico.")
             token = secrets.token_urlsafe(32)
             db.add(Device(id=str(uuid4()), alias=alias, token_hash=digest(token), created_at=timestamp))
+            if len(payload.code) == 6:
+                refund_short_attempt(db, config.session_secret, peer, timestamp)
             db.commit()
             return JSONResponse({"token": token, "alias": alias}, headers={"Cache-Control": "no-store"})
 
@@ -300,9 +394,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ):
         device_for(db, authorization)
         select_items = select(CatalogItem).where(CatalogItem.active).order_by(CatalogItem.normalized, CatalogItem.id)
-        result: dict[str, list[dict[str, str]]] = {"departments": [], "contractors": []}
+        result: dict[str, list[dict[str, str]]] = {
+            "departments": [], "contractors": [], "contractor_links": [], "penalties": [],
+        }
         for item in db.scalars(select_items):
             result[f"{item.kind}s"].append({"id": item.id, "name": item.name})
+        department_ids = {item["id"] for item in result["departments"]}
+        contractor_ids = {item["id"] for item in result["contractors"]}
+        relations = select(DepartmentContractor).where(
+            DepartmentContractor.department_id.in_(department_ids),
+            DepartmentContractor.contractor_id.in_(contractor_ids),
+        ).order_by(DepartmentContractor.department_id, DepartmentContractor.contractor_id)
+        result["contractor_links"] = [
+            {"department_id": link.department_id, "contractor_id": link.contractor_id}
+            for link in db.scalars(relations)
+        ]
+        result["penalties"] = [
+            {"id": item.id, "code": item.code, "description": item.description}
+            for item in db.scalars(select(Penalty).where(Penalty.active).order_by(Penalty.code))
+        ]
         body = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode()
         etag = f'"{hashlib.sha256(body).hexdigest()}"'
         headers = {"ETag": etag, "Cache-Control": "private, no-cache"}

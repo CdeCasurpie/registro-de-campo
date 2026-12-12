@@ -24,6 +24,24 @@
       <button>Guardar</button>
     </form>
     {{ visibility(item, "Eliminar", "false") }}
+    {% if kind == "contractor" %}
+      {% set assigned = links.get(item.id, []) %}
+      {% set visible = departments|selectattr("id", "in", assigned)|list %}
+      <details class="department-links">
+        <summary>Departamentos · {{ item.name }} ({{ visible|length }})</summary>
+        {% if visible %}<p>{{ visible|map(attribute="name")|join(", ") }}</p>{% endif %}
+        {% if departments %}
+          <form class="stack" method="post" action="/admin/catalog/contractor/{{ item.id }}/departments">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            {% for department in departments %}
+              <label class="check"><input type="checkbox" name="department_ids" value="{{ department.id }}"
+                {% if department.id in assigned %}checked{% endif %}> {{ department.name }}</label>
+            {% endfor %}
+            <button>Guardar departamentos</button>
+          </form>
+        {% else %}<p>Crea un departamento activo para poder asociarlo.</p>{% endif %}
+      </details>
+    {% endif %}
   </li>
 {% else %}<li>No hay opciones activas.</li>{% endfor %}
 </ul>

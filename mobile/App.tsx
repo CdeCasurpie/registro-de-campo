@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Editor } from "./src/Editor";
 import { Catalogs, Profile, ReportRow, createDraft, emptyCatalogs, formatDate } from "./src/model";
 import { recoverPhotos } from "./src/photos";
+import { cleanExportCopies } from "./src/pdf-export";
 import { cleanOrphans, getCatalogs, getProfile, getReports, putDraft, putProfile, recordError } from "./src/store";
 import { getPairing, hasServer, pair, sync } from "./src/sync";
 import { Button, Dialog, Field, Header, styles } from "./src/ui";
@@ -60,14 +61,14 @@ function LinkDevice({ dismiss, linked }: { dismiss(): void; linked(): void }) {
       linked();
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "";
-      setError(/^(Revisa|Código|Este APK)/.test(message) ? message : "No se pudo vincular. Revisa tu conexión.");
+      setError(/^(Revisa|Código|Este APK|Demasiados)/.test(message) ? message : "No se pudo vincular. Revisa tu conexión.");
     } finally { setBusy(false); }
   }
 
   return <Dialog onClose={() => { if (!busy) dismiss(); }}>
     <Text style={styles.heading}>Vincular dispositivo</Text>
-    <Field label="Código de activación" value={code} onChangeText={setCode} maxLength={40}
-      autoCapitalize="none" autoCorrect={false} />
+    <Field label="Código de activación" value={code} onChangeText={setCode} maxLength={24}
+      placeholder="Código de 6 dígitos" autoCapitalize="none" autoCorrect={false} />
     <Text style={styles.muted}>Pide el código al administrador. Puedes seguir trabajando sin vincularte.</Text>
     {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
     <Button label="Vincular" onPress={() => void submit()} primary disabled={busy || !code.trim()} />
@@ -96,6 +97,7 @@ function Application() {
         return null;
       });
       await cleanOrphans().catch(() => undefined);
+      cleanExportCopies();
       const [reports, cache, pairing] = await Promise.all([
         getReports(), getCatalogs(), getPairing().catch(() => null),
       ]);

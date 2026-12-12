@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Penalidades · AutoInspect{% endblock %}
+{% macro fields(item=none) %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if item %}<input type="hidden" name="item_id" value="{{ item.id }}">{% endif %}
+  <label>Código <input name="code" value="{{ item.code if item else '' }}" maxlength="32" placeholder="P-01" required></label>
+  <label>Descripción breve <input name="description" value="{{ item.description if item else '' }}" maxlength="200" required></label>
+{% endmacro %}
+{% macro visibility(item, label, active) %}
+<form method="post" action="/admin/penalties/{{ item.id }}/visibility">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="active" value="{{ active }}">
+  <button aria-label="{{ label }} {{ item.code }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% block body %}
+<h2>Penalidades</h2>
+<form class="row" method="post">
+  {{ fields() }}
+  <button class="primary">Añadir</button>
+</form>
+<ul class="items">
+{% for item in items %}
+  <li class="row">
+    <form class="row" method="post">{{ fields(item) }}<button>Guardar</button></form>
+    {{ visibility(item, "Eliminar", "false") }}
+  </li>
+{% else %}<li>No hay penalidades activas.</li>{% endfor %}
+</ul>
+{% if inactive_items %}
+  <details>
+    <summary>Penalidades eliminadas ({{ inactive_items|length }})</summary>
+    <ul class="items">
+    {% for item in inactive_items %}
+      <li class="row between"><span>{{ item.code }} · {{ item.description }}</span>{{ visibility(item, "Restaurar", "true") }}</li>
+    {% endfor %}
+    </ul>
+  </details>
+{% endif %}
+{% endblock %}

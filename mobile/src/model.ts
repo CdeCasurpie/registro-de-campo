@@ -1,5 +1,8 @@
 import { randomUUID } from "expo-crypto";
 import appConfig from "../app.json";
+import type { Choice, PenaltyChoice } from "./catalogs";
+export { emptyCatalogs } from "./catalogs";
+export type { Catalogs, Choice, Option, PenaltyChoice } from "./catalogs";
 
 export const appVersion = appConfig.expo.version;
 export const maxPhotos = 12;
@@ -7,10 +10,6 @@ export const now = () => Math.floor(Date.now() / 1000);
 export const newId = () => randomUUID();
 
 export type Profile = { name: string; phone: string };
-export type Option = { id: string; name: string };
-export type Catalogs = { departments: Option[]; contractors: Option[] };
-export const emptyCatalogs: Catalogs = { departments: [], contractors: [] };
-export type Choice = { id: string | null; name: string };
 export type Photo = { id: string; file: string; title: string; description: string; width: number; height: number };
 export type Draft = {
   id: string;
@@ -21,6 +20,8 @@ export type Draft = {
   author: string;
   date: string;
   photos: Photo[];
+  // Older report snapshots do not have this field. Opening them must not create a revision.
+  penalties?: PenaltyChoice[];
 };
 export type ReportRow = {
   draft: Draft;

@@ -1,11 +1,11 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, ParseSpeeds } from "pdf-lib";
 
 const creator = "AutoInspect · CdeCasurpie · https://github.com/CdeCasurpie";
 
-export async function addReportMetadata(bytes: Uint8Array, title: string, author: string) {
-  const document = await PDFDocument.load(bytes, { updateMetadata: false });
+export async function addReportMetadata(base64: string, title: string, author: string) {
+  const document = await PDFDocument.load(base64, { updateMetadata: false, parseSpeed: ParseSpeeds.Fastest });
   document.setCreator(creator);
   document.setTitle(title);
   document.setAuthor(author);
-  return document.save({ useObjectStreams: false });
+  return document.saveAsBase64({ useObjectStreams: false, objectsPerTick: Infinity });
 }

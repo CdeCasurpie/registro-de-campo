@@ -20,6 +20,7 @@ class Settings:
     admin_username: str
     admin_password_hash: str
     cookie_secure: bool = True
+    activation_short_codes: bool = False
 
     @classmethod
     def from_env(cls):
@@ -33,6 +34,7 @@ class Settings:
             os.getenv("ADMIN_USERNAME", "admin"),
             password_hash,
             os.getenv("COOKIE_SECURE", "true").lower() == "true",
+            os.getenv("ACTIVATION_SHORT_CODES", "false").strip().lower() == "true",
         )
 
 
@@ -65,6 +67,30 @@ class Activation(Base):
     alias: Mapped[str] = mapped_column(String(32))
     expires_at: Mapped[int] = mapped_column(Integer)
     used_at: Mapped[int | None] = mapped_column(Integer)
+
+
+class ActivationAttemptWindow(Base):
+    __tablename__ = "activation_attempt_windows"
+
+    scope: Mapped[str] = mapped_column(String(64), primary_key=True)
+    window: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    attempts: Mapped[int] = mapped_column(Integer)
+
+
+class DepartmentContractor(Base):
+    __tablename__ = "department_contractors"
+
+    contractor_id: Mapped[str] = mapped_column(ForeignKey("catalog_items.id"), primary_key=True)
+    department_id: Mapped[str] = mapped_column(ForeignKey("catalog_items.id"), primary_key=True, index=True)
+
+
+class Penalty(Base):
+    __tablename__ = "penalties"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    description: Mapped[str] = mapped_column(String(200))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class Device(Base):

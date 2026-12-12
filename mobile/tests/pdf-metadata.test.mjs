@@ -11,7 +11,7 @@ test("oculta el crédito en Creator sin cambiar el contenido del informe", async
   second.drawText("Fotografías");
   original.setProducer("Motor de impresión");
 
-  const updated = await addReportMetadata(await original.save(), "Inspección de área", "Técnico de prueba");
+  const updated = await addReportMetadata(await original.saveAsBase64(), "Inspección de área", "Técnico de prueba");
   const result = await PDFDocument.load(updated, { updateMetadata: false });
 
   assert.equal(result.getCreator(), "AutoInspect · CdeCasurpie · https://github.com/CdeCasurpie");

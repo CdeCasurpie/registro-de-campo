@@ -1,14 +1,18 @@
 import { Camera } from "expo-camera";
-import { isAvailableAsync, shareAsync } from "expo-sharing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator, BackHandler, FlatList, Image, Keyboard, Pressable, ScrollView, Text, View,
 } from "react-native";
 import { Capture } from "./Capture";
-import { Catalogs, Draft, Photo, ReportRow, SavedReport, checkDetails, checkPhotos, formatDate, maxPhotos } from "./model";
-import { discardPreview, generatePdf, PdfPreview } from "./pdf";
+import { contractorAfterDepartmentChange, contractorsForDepartment } from "./catalogs";
+import { DeadlineExceeded } from "./deadline";
+import { Catalogs, Choice, Draft, Photo, ReportRow, SavedReport, checkDetails, checkPhotos, formatDate, maxPhotos } from "./model";
+import { Penalties } from "./Penalties";
+import { discardPreview, generatePdf, PdfPreview, preparePdfForSave } from "./pdf";
+import { shareNamedPdf } from "./pdf-export";
+import { defaultPdfFilename, normalizePdfFilename } from "./pdf-filename";
 import { copyImage, selectGallery, type PhotoSource } from "./photos";
-import { photoFile, putDraft, recordError, reportFile, saveReport } from "./store";
+import { getExportName, photoFile, putDraft, putExportName, recordError, reportFile, saveReport } from "./store";
 import { Button, CatalogField, Dialog, Field, Header, styles } from "./ui";
 
 const labels = ["Datos", "Fotos", "Resultado"] as const;
@@ -28,6 +32,10 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
   const [preview, setPreview] = useState<{ uri: string; payload: string } | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [exportName, setExportName] = useState<string | null>(null);
+  const [exportError, setExportError] = useState("");
+  const defaultExportName = defaultPdfFilename(draft.contractor.name, draft.date, draft.title);
+  const availableContractors = contractorsForDepartment(catalogs, draft.department.id);
   const payload = JSON.stringify(draft);
   const storedUri = saved && saved.payload === payload && reportFile(saved.file).exists
     ? reportFile(saved.file).uri : null;
@@ -40,6 +48,12 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
       setStorageError(true);
       void recordError("LOCAL_SAVE_FAILED");
     });
+  }
+
+  function updateDepartment(department: Choice) {
+    const contractor = contractorAfterDepartmentChange(catalogs, draft.department, department, draft.contractor);
+    update({ ...draft, department, contractor });
+    if (contractor !== draft.contractor) setMessage("La contrata anterior no corresponde. Elige o escribe otra.");
   }
 
   function go(next: number, validateData = false) {
@@ -83,9 +97,11 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
       file = uri;
       if (active) setPreview({ uri, payload });
       else discardPreview(uri);
-    }).catch(() => {
+    }).catch(error => {
       if (!active) return;
-      setMessage("No se pudo preparar el PDF. Vuelve a intentarlo.");
+      setMessage(error instanceof DeadlineExceeded
+        ? "El PDF tardó demasiado. Vuelve a intentarlo."
+        : "No se pudo preparar el PDF. Vuelve a intentarlo.");
       void recordError("PDF_GENERATION_FAILED");
     }).finally(() => { if (active) setPreparing(false); });
     return () => {
@@ -154,27 +170,47 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
     if (!currentPreview || busyRef.current || checkDetails(draft) || checkPhotos(draft)) return;
     busyRef.current = true;
     setBusy(true);
-    setMessage("");
+    setMessage("Guardando informe…");
+    let savedUri = currentPreview;
     try {
-      setSaved(await saveReport(draft, currentPreview));
+      const prepared = await preparePdfForSave(currentPreview, draft);
+      savedUri = prepared.uri;
+      setSaved(await saveReport(draft, savedUri));
       setStorageError(false);
-      setMessage("Informe guardado en este teléfono.");
+      setMessage(prepared.credited ? "Informe guardado en este teléfono." : "Informe guardado sin el crédito de la app.");
       onSaved();
     } catch {
       setMessage("No se pudo guardar el PDF. Revisa el espacio disponible y vuelve a intentarlo.");
       void recordError("LOCAL_SAVE_FAILED");
     } finally {
+      if (savedUri !== currentPreview) discardPreview(savedUri);
       busyRef.current = false;
       setBusy(false);
     }
   }
 
+  async function openExport() {
+    if (!storedUri || busyRef.current) return;
+    setExportError("");
+    setExportName(await getExportName(draft.id).catch(() => null) ?? defaultExportName);
+  }
+
   async function share() {
-    if (!storedUri) return;
+    if (!storedUri || exportName === null || busyRef.current) return;
+    const filename = normalizePdfFilename(exportName, defaultExportName);
+    busyRef.current = true;
+    setBusy(true);
+    setExportError("");
     try {
-      if (!await isAvailableAsync()) throw new Error();
-      await shareAsync(storedUri, { mimeType: "application/pdf", dialogTitle: "Compartir informe" });
-    } catch { setMessage("No hay una aplicación disponible para compartir el PDF."); }
+      await shareNamedPdf(storedUri, filename);
+      await putExportName(draft.id, filename === defaultExportName ? null : filename).catch(() => undefined);
+      setExportName(null);
+    } catch {
+      setExportError("No se pudo compartir el PDF. Vuelve a intentarlo.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
   const pdfUri = storedUri ?? currentPreview;
@@ -187,11 +223,23 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
         {message ? <Text accessibilityLiveRegion="polite" style={styles.error}>{message}</Text> : null}
         <Field label="Título" value={draft.title} maxLength={120} onChangeText={title => update({ ...draft, title })} />
         <CatalogField label="Departamento" value={draft.department} items={catalogs.departments}
-          onChange={department => update({ ...draft, department })} />
-        <CatalogField label="Contrata" value={draft.contractor} items={catalogs.contractors}
+          onChange={updateDepartment} />
+        <CatalogField label="Contrata" value={draft.contractor} items={availableContractors}
           onChange={contractor => update({ ...draft, contractor })} />
+        {!availableContractors.length && <Text style={styles.muted}>
+          {draft.department.id ? "No hay contratas disponibles para este departamento. Puedes escribir una."
+            : "Elige un departamento de la lista para ver sus contratas, o escribe la contrata."}
+        </Text>}
         <Field label="Descripción" value={draft.description} maxLength={1500} multiline
           onChangeText={description => update({ ...draft, description })} />
+        <Penalties items={catalogs.penalties} selected={draft.penalties ?? []}
+          onChange={penalties => {
+            if (penalties.length) update({ ...draft, penalties });
+            else {
+              const { penalties: _removed, ...withoutPenalties } = draft;
+              update(withoutPenalties);
+            }
+          }} />
         <Text style={styles.muted}>Preparado por: {draft.author}</Text>
         <Text style={styles.muted}>Fecha: {formatDate(draft.date)}</Text>
       </ScrollView>}
@@ -226,11 +274,14 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
         <Text style={styles.heading} accessibilityRole="header">Resultado</Text>
         {message ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{message}</Text> : null}
         <View style={[styles.row, { flexWrap: "wrap" }]}>
-          {storedUri ? <Button label="Compartir PDF" onPress={() => void share()} />
+          {storedUri ? <Button label="Compartir PDF" onPress={() => void openExport()} />
             : <Button label="Guardar informe" primary disabled={busy || !currentPreview} onPress={() => void save()} />}
           {!preparing && !pdfUri ? <Button label="Reintentar" onPress={() => { setMessage(""); setRetry(value => value + 1); }} /> : null}
         </View>
-        {preparing ? <ActivityIndicator accessibilityLabel="Preparando PDF" color="#444" /> : null}
+        {preparing ? <View style={styles.row}>
+          <ActivityIndicator color="#444" />
+          <Text style={styles.muted}>Preparando PDF…</Text>
+        </View> : null}
         {pdfUri ? <PdfPreview key={pdfUri} uri={pdfUri} onError={onViewError} /> : null}
       </View>}
     </View>
@@ -245,6 +296,18 @@ export function Editor({ row, catalogs, close, onSaved, resumed }: {
         <Text style={step === index ? styles.body : styles.muted}>{label}</Text>
       </Pressable>)}
     </View>
+    {exportName !== null && <Dialog onClose={() => { if (!busyRef.current) setExportName(null); }}>
+      <Text accessibilityRole="header" style={styles.heading}>Compartir PDF</Text>
+      <Field label="Nombre del PDF" value={exportName} onChangeText={setExportName}
+        autoCorrect={false} maxLength={240} editable={!busy} />
+      {exportName !== defaultExportName && <Button label="Usar nombre original" disabled={busy}
+        onPress={() => setExportName(defaultExportName)} />}
+      {exportError ? <Text style={styles.error} accessibilityLiveRegion="polite">{exportError}</Text> : null}
+      <View style={[styles.row, { flexWrap: "wrap" }]}>
+        <Button label="Cancelar" disabled={busy} onPress={() => setExportName(null)} />
+        <Button label="Compartir" primary disabled={busy || !exportName.trim()} onPress={() => void share()} />
+      </View>
+    </Dialog>}
     {cameraOpen && <Capture onClose={() => setCameraOpen(false)} onUse={useCapture} />}
     {!cameraOpen && editingPhoto && <Dialog onClose={() => setEditingPhoto(null)}>
       <Text style={styles.heading}>Datos de la foto</Text>

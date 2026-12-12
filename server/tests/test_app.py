@@ -11,7 +11,8 @@ from pwdlib import PasswordHash
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db import AuditEvent, Settings, database_engine, database_url
+from app.db import Activation, AuditEvent, CatalogItem, Device, Settings, database_engine, database_url
+from app.activation import activation_hash
 from app.main import create_app, now
 
 
@@ -28,12 +29,13 @@ def sign_in(client: TestClient):
 
 
 @pytest.fixture
-def service(tmp_path, monkeypatch):
+def service(tmp_path, monkeypatch, request):
     raw_url = os.getenv("AUTOINSPECT_TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'tests.sqlite3'}"
     monkeypatch.setenv("DATABASE_URL", raw_url)
     command.upgrade(Config(str(Path(__file__).parents[1] / "alembic.ini")), "head")
     url = database_url()
-    settings = Settings(url, "test-secret-" * 5, "admin", PasswordHash.recommended().hash("test-password-123"), False)
+    settings = Settings(url, "test-secret-" * 5, "admin", PasswordHash.recommended().hash("test-password-123"),
+                        False, getattr(request, "param", False))
     with TestClient(create_app(settings)) as client:
         yield client, url
 
@@ -48,6 +50,7 @@ def test_catalog_admin_pairing_and_audit(service):
     assert client.post("/admin/catalog/department", data={"name": "Otro", "csrf": "incorrecto"}).status_code == 403
     assert client.post("/admin/catalog/department", data={"name": "Operación", "csrf": token}).status_code == 200
     assert client.post("/admin/catalog/contractor", data={"name": "Servicios", "csrf": token}).status_code == 200
+    assert client.post("/admin/catalog/department", data={"name": "Puno", "csrf": token}).status_code == 200
     assert client.post("/admin/catalog/department", data={"name": "OPERACIÓN", "csrf": token}).status_code == 409
 
     activation = client.post("/admin/activations", data={"alias": "TEC-014", "csrf": token})
@@ -61,9 +64,32 @@ def test_catalog_admin_pairing_and_audit(service):
     response = client.get("/api/v1/catalogs", headers=auth)
     catalogs = response.json()
     department = catalogs["departments"][0]["id"]
+    second = catalogs["departments"][1]["id"]
     contractor = catalogs["contractors"][0]["id"]
+    assert catalogs["contractor_links"] == []
+    assert catalogs["penalties"] == []
     cached = {**auth, "If-None-Match": response.headers["etag"]}
     assert client.get("/api/v1/catalogs", headers=cached).status_code == 304
+    link = f"/admin/catalog/contractor/{contractor}/departments"
+    assert client.post(link, data={"csrf": token, "department_ids": contractor}).status_code == 422
+    result = client.post(link, data={"csrf": token, "department_ids": [department, second]})
+    assert result.status_code == 200 and "Guardar departamentos" in result.text
+    linked_catalogs = client.get("/api/v1/catalogs", headers=cached)
+    assert linked_catalogs.status_code == 200
+    assert {item["department_id"] for item in linked_catalogs.json()["contractor_links"]} == {department, second}
+    assert all(item["contractor_id"] == contractor for item in linked_catalogs.json()["contractor_links"])
+
+    assert client.get("/admin/penalties").status_code == 200
+    penalty = {"csrf": token, "code": "p-01", "description": "Evidencia incompleta"}
+    assert client.post("/admin/penalties", data=penalty).status_code == 200
+    assert client.post("/admin/penalties", data=penalty).status_code == 409
+    penalties = client.get("/api/v1/catalogs", headers=auth).json()["penalties"]
+    assert penalties[0]["code"] == "P-01" and penalties[0]["description"] == "Evidencia incompleta"
+    path = f"/admin/penalties/{penalties[0]['id']}/visibility"
+    assert client.post(path, data={"csrf": token, "active": "false"}).status_code == 200
+    assert client.get("/api/v1/catalogs", headers=auth).json()["penalties"] == []
+    assert client.post(path, data={"csrf": token, "active": "true"}).status_code == 200
+    assert client.get("/api/v1/catalogs", headers=auth).json()["penalties"] == penalties
     assert client.post("/admin/catalog/department", data={
         "csrf": token, "name": "Operación Norte", "item_id": department,
     }).status_code == 200
@@ -73,9 +99,13 @@ def test_catalog_admin_pairing_and_audit(service):
     assert client.post(path.replace("department", "contractor"), data={"csrf": token, "active": "false"}).status_code == 404
     removed = client.post(path, data={"csrf": token, "active": "false"})
     assert "Eliminar Operación Norte" not in removed.text and "Restaurar Operación Norte" in removed.text
-    assert client.get("/api/v1/catalogs", headers=cached).json()["departments"] == []
+    filtered = client.get("/api/v1/catalogs", headers=cached).json()
+    assert filtered["departments"] == [{"id": second, "name": "Puno"}]
+    assert filtered["contractor_links"] == [{"department_id": second, "contractor_id": contractor}]
     assert client.post(path, data={"csrf": token, "active": "true"}).status_code == 200
-    assert client.get("/api/v1/catalogs", headers=auth).json()["departments"][0]["id"] == department
+    restored = client.get("/api/v1/catalogs", headers=auth).json()
+    assert restored["departments"][0]["id"] == department
+    assert len(restored["contractor_links"]) == 2
     assert client.post(path, data={"csrf": token, "active": "false"}).status_code == 200
 
     report = {
@@ -94,7 +124,7 @@ def test_catalog_admin_pairing_and_audit(service):
         "events": [{**report, "id": str(uuid4())}],
     }).status_code == 200
     assert client.post("/api/v1/events", headers=auth, json={
-        "events": [{**report, "phone": "+123456789", "pdf": "content"}],
+        "events": [{**report, "phone": "+123456789", "pdf": "content", "penalties": ["P-01"]}],
     }).status_code == 422
     assert client.post("/api/v1/events", headers=auth, content=b"x" * 35000).status_code == 413
 
@@ -111,3 +141,59 @@ def test_catalog_admin_pairing_and_audit(service):
     assert client.post(path, data={"csrf": token}).status_code == 200
     assert client.get("/api/v1/catalogs", headers=auth).status_code == 401
     assert client.post("/api/v1/events", headers=auth, json=event_body).status_code == 401
+
+
+@pytest.mark.parametrize("service", [True], indirect=True)
+def test_short_activation_single_use_and_rate_limit(service, monkeypatch):
+    client, url = service
+    token = sign_in(client)
+    timestamp = 2_000_000_010
+    monkeypatch.setattr("app.main.now", lambda: timestamp)
+    # Include a live collision: issuing the second code cannot replace the first.
+    codes = iter([123, 123, 456])
+    monkeypatch.setattr("app.activation.secrets.randbelow", lambda _: next(codes))
+    first = client.post("/admin/activations", data={"alias": "TEC-021", "csrf": token})
+    second = client.post("/admin/activations", data={"alias": "TEC-022", "csrf": token})
+    assert 'id="activation-code">000123</code>' in first.text
+    assert 'id="activation-code">000456</code>' in second.text
+    assert "15 minutos" in second.text
+    engine = database_engine(url)
+    with Session(engine) as db:
+        row = db.get(Activation, activation_hash("test-secret-" * 5, "000123"))
+        assert row.alias == "TEC-021" and row.expires_at == timestamp + 900
+        assert db.get(Activation, "000123") is None
+    engine.dispose()
+    assert client.post("/api/v1/pair", json={"code": "000123", "expected_alias": "TEC-022"}).status_code == 400
+    paired = client.post("/api/v1/pair", json={"code": "000123", "expected_alias": "TEC-021"})
+    assert paired.json()["alias"] == "TEC-021"
+    auth = {"Authorization": f"Bearer {paired.json()['token']}"}
+    assert client.get("/api/v1/catalogs", headers=auth).status_code == 200
+    assert client.post("/api/v1/pair", json={"code": "000123"}).status_code == 400
+    assert client.post("/api/v1/pair", json={"code": "00123"}).status_code == 422
+    timestamp += 901
+    assert client.post("/api/v1/pair", json={"code": "000456"}).status_code == 400
+    for _ in range(7):
+        assert client.post("/api/v1/pair", json={"code": "000999"}).status_code == 400
+    blocked = client.post("/api/v1/pair", json={"code": "000999"})
+    assert blocked.status_code == 429 and int(blocked.headers["retry-after"]) > 0
+
+
+def test_upgrade_preserves_existing_department_and_device(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'existing.sqlite3'}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    migration = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    command.upgrade(migration, "0001_initial")
+    engine = database_engine(url)
+    department, device = str(uuid4()), str(uuid4())
+    old_token = "T" * 43
+    with Session(engine) as db:
+        db.add(CatalogItem(id=department, kind="department", name="Lima", normalized="lima"))
+        db.add(Device(id=device, alias="TEC-030", token_hash=activation_hash("test", old_token), created_at=now()))
+        db.commit()
+    engine.dispose()
+    command.upgrade(migration, "head")
+    settings = Settings(url, "local-test-" * 5, "admin", PasswordHash.recommended().hash("test-password-123"), False)
+    with TestClient(create_app(settings)) as client:
+        expected = {"departments": [{"id": department, "name": "Lima"}], "contractors": [],
+                    "contractor_links": [], "penalties": []}
+        assert client.get("/api/v1/catalogs", headers={"Authorization": f"Bearer {old_token}"}).json() == expected

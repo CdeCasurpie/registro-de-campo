@@ -1,17 +1,23 @@
 import { requireOptionalNativeModule } from "expo";
-import { File } from "expo-file-system";
+import { EncodingType, File, Paths } from "expo-file-system";
 import { printToFileAsync } from "expo-print";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Text, useWindowDimensions, View } from "react-native";
-import { Draft, formatDate } from "./model";
+import { withDeadline } from "./deadline";
+import { Draft, formatDate, newId } from "./model";
 import { addReportMetadata } from "./pdf-metadata";
 import { photoFile } from "./store";
+import { Button, styles } from "./ui";
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char] ?? char));
 
-export async function generatePdf(draft: Draft) {
+const generationTimeout = 40_000;
+const attributionTimeout = 6_000;
+const previewTimeout = 12_000;
+
+async function printDraft(draft: Draft) {
   const evidence: string[] = [];
   for (const [index, photo] of draft.photos.entries()) {
     const data = await photoFile(photo.file).base64();
@@ -26,6 +32,8 @@ export async function generatePdf(draft: Draft) {
     ["Departamento", draft.department.name.trim()], ["Contrata", draft.contractor.name.trim()],
     ["Preparado por", draft.author],
   ].map(([label, value]) => `<tr><th>${label}</th><td>${escape(value)}</td></tr>`).join("");
+  const penalties = (draft.penalties ?? []).map(item =>
+    `<li><strong>${escape(item.code)}</strong> · ${escape(item.description)}</li>`).join("");
 
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
     @page { size: A4; margin: 15mm; }
@@ -42,17 +50,31 @@ export async function generatePdf(draft: Draft) {
   </style></head><body>
     <h1>Informe de inspección técnica</h1>
     <table>${details}</table>
-    <h2>Descripción general</h2><p>${escape(draft.description.trim())}</p>
+  <h2>Descripción general</h2><p>${escape(draft.description.trim())}</p>
+    ${penalties ? `<h2>Penalidades</h2><ul>${penalties}</ul>` : ""}
     <h2>Evidencia fotográfica</h2>${evidence.join("")}
   </body></html>`;
   const result = await printToFileAsync({ html, width: 595, height: 842 });
+  return result.uri;
+}
+
+export function generatePdf(draft: Draft) {
+  return withDeadline(printDraft(draft), generationTimeout, discardPreview);
+}
+
+export async function preparePdfForSave(previewUri: string, draft: Draft) {
+  // The original preview is usable even if the optional metadata cannot be written.
+  const copy = new File(Paths.cache, `credited-${newId()}.pdf`);
   try {
-    const file = new File(result.uri);
-    file.write(await addReportMetadata(await file.bytes(), draft.title.trim(), draft.author));
-    return result.uri;
-  } catch (error) {
-    discardPreview(result.uri);
-    throw error;
+    const metadata = new File(previewUri).base64().then(base64 =>
+      addReportMetadata(base64, draft.title.trim(), draft.author));
+    const updated = await withDeadline(metadata, attributionTimeout);
+    copy.create();
+    copy.write(updated, { encoding: EncodingType.Base64 });
+    return { uri: copy.uri, credited: true };
+  } catch {
+    discardPreview(copy.uri);
+    return { uri: previewUri, credited: false };
   }
 }
 
@@ -74,11 +96,13 @@ function PdfPage({ uri, index, width, onError }: {
 }) {
   const [image, setImage] = useState<PageImage | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
     setImage(null);
     setFailed(false);
-    renderer?.renderPage(uri, index, width).then(result => {
+    if (!renderer) return;
+    withDeadline(renderer.renderPage(uri, index, width), previewTimeout).then(result => {
       if (active) setImage(result);
     }).catch(() => {
       if (!active) return;
@@ -86,7 +110,7 @@ function PdfPage({ uri, index, width, onError }: {
       onError();
     });
     return () => { active = false; };
-  }, [uri, index, width, onError]);
+  }, [uri, index, width, onError, retry]);
 
   if (image) {
     return <Image source={{ uri: `data:image/jpeg;base64,${image.base64}` }}
@@ -94,7 +118,10 @@ function PdfPage({ uri, index, width, onError }: {
       accessibilityLabel={`Página ${index + 1}`} />;
   }
   return <View style={{ aspectRatio: 0.71, alignItems: "center", justifyContent: "center" }}>
-    {failed ? <Text>No se pudo mostrar la página {index + 1}.</Text> : <ActivityIndicator color="#444" />}
+    {failed ? <>
+      <Text style={styles.muted}>No se pudo mostrar la página {index + 1}.</Text>
+      <Button label="Reintentar vista" onPress={() => setRetry(value => value + 1)} />
+    </> : <ActivityIndicator accessibilityLabel={`Cargando página ${index + 1}`} color="#444" />}
   </View>;
 }
 
@@ -103,22 +130,26 @@ export function PdfPreview({ uri, onError }: { uri: string; onError(): void }) {
   const renderWidth = Math.round(Math.min(560, Math.max(260, width - 32)) * Math.min(scale, 2));
   const [count, setCount] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
     setCount(null);
     setFailed(false);
     if (!renderer) return;
-    renderer.pageCount(uri).then(total => { if (active) setCount(total); }).catch(() => {
+    withDeadline(renderer.pageCount(uri), previewTimeout).then(total => { if (active) setCount(total); }).catch(() => {
       if (!active) return;
       setFailed(true);
       onError();
     });
     return () => { active = false; };
-  }, [uri, onError]);
+  }, [uri, onError, retry]);
 
   if (!renderer) return <Text>El visor nativo requiere el APK de AutoInspect.</Text>;
-  if (failed || count === 0) return <Text>No se pudo mostrar el PDF. Puedes guardar o compartir el archivo.</Text>;
-  if (count === null) return <ActivityIndicator color="#444" />;
+  if (failed || count === 0) return <View style={{ gap: 8 }}>
+    <Text style={styles.muted}>No se pudo mostrar el PDF. Puedes guardar o compartir el archivo.</Text>
+    <Button label="Reintentar vista" onPress={() => setRetry(value => value + 1)} />
+  </View>;
+  if (count === null) return <ActivityIndicator accessibilityLabel="Cargando vista del PDF" color="#444" />;
   return <FlatList style={{ flex: 1 }} data={Array.from({ length: count }, (_, i) => i)}
     initialNumToRender={1} maxToRenderPerBatch={1} windowSize={3}
     keyExtractor={index => `${uri}:${index}`}

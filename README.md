@@ -25,7 +25,9 @@ uv run --env-file .env alembic upgrade head
 uv run --env-file .env uvicorn app.main:create_app --factory
 ```
 
-Abre `http://127.0.0.1:8000/`. Crea departamentos y contratas, y en **Vinculaciones** genera un código de un solo uso para cada técnico (`TEC-014`, por ejemplo). El código vence en 24 horas. El alias es el único identificador humano visible en el panel. Si se revoca un dispositivo y se reconecta, emite otro código para el **mismo** alias para no atribuir a otro técnico la cola pendiente.
+Abre `http://127.0.0.1:8000/`. Crea departamentos y contratas y, en cada fila de **Contratas → Departamentos**, marca los departamentos en los que puede elegirse. Carga los códigos oficiales en **Penalidades**. Nada se precarga con datos de ejemplo en producción.
+
+En **Vinculaciones** genera un código de un solo uso para cada técnico (`TEC-014`, por ejemplo). Con `ACTIVATION_SHORT_CODES=true` son seis dígitos y se vencen en 15 minutos; mientras esté desactivado son de 24 caracteres y vencen en 24 horas. El alias es el único identificador humano visible en el panel. Si se revoca un dispositivo y se reconecta, emite otro código para el **mismo** alias para no atribuir a otro técnico la cola pendiente.
 
 ## Despliegue en Railway
 
@@ -33,6 +35,15 @@ Abre `http://127.0.0.1:8000/`. Crea departamentos y contratas, y en **Vinculacio
 2. En **Settings** del servicio web configura **Root Directory** como `/server`, **Pre-deploy Command** como `alembic upgrade head` y **Healthcheck Path** como `/health`. El `Dockerfile` define el comando de inicio. Para servicios nuevos no uses el antiguo **Config File Path**.
 3. En las variables del servicio web configura `DATABASE_URL` como referencia al PostgreSQL del proyecto, `SESSION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` y `COOKIE_SECURE=true`. En Railway pega el hash como valor, sin las comillas del archivo `.env`. No se necesita un volumen para PDFs.
 4. Genera el dominio HTTPS. Comprueba `/health`, entra al panel y carga los dos catálogos antes del piloto.
+
+### Actualizar Railway y los teléfonos desde la versión anterior
+
+1. Sube el código y deja que Railway ejecute `alembic upgrade head` antes del despliegue. La migración `0002_catalogs` agrega las tablas de asociaciones, penalidades y límites de intentos. No borra los catálogos, vínculos o registros existentes.
+2. Carga las asociaciones **Contratas → Departamentos** y el catálogo **Penalidades** en el panel. Las contratas existentes no se asignan automáticamente. Una contrata sin asociaciones no aparece en el selector filtrado del APK 1.1.0; se puede escribir a mano.
+3. Instala el APK 1.1.0 sobre la versión anterior. Con la app abierta y conectada, verifica que se actualizan los catálogos. Los teléfonos ya vinculados conservan sus credenciales y no necesitan otro código.
+4. Cuando los equipos que se vayan a vincular tengan el APK nuevo, agrega `ACTIVATION_SHORT_CODES=true` en **Variables** del servicio web y aplica los cambios. No cambies `SESSION_SECRET`: es la clave existente que protege los códigos de seis dígitos. Los APK anteriores ya vinculados siguen funcionando, pero no pueden ingresar los códigos nuevos.
+
+**Compartir PDF:** la app propone `Contrata_11Dic26_Título.pdf` con la fecha del informe y permite editar el nombre antes de compartir. El nombre no cambia el contenido, la revisión ni el registro. Las penalidades se guardan con su descripción en el informe local, aparecen en el PDF y no se incluyen en los eventos enviados al servidor.
 
 ## APK para Android, sin Android Studio
 
@@ -62,10 +73,10 @@ Para iterar con el visor nativo, haz un build con `--profile desarrollo`, instal
 uv run pytest -q
 # Desde mobile/
 npm run typecheck
-node --test tests/pdf-metadata.test.mjs
+node --test tests/*.test.mjs
 ```
 
-La prueba del servidor migra una SQLite temporal y recorre autenticación, alta y desactivación de opciones, vinculación/revocación, deduplicación y rechazo de datos privados. Para repetir con PostgreSQL, configura `AUTOINSPECT_TEST_DATABASE_URL` apuntando **solo a una base desechable y vacía**.
+Las pruebas del servidor migran una SQLite temporal y verifican autenticación, asociaciones, penalidades, expiración y límite de intentos de los códigos, vinculación/revocación, deduplicación y rechazo de datos privados. Para repetir con PostgreSQL, configura `AUTOINSPECT_TEST_DATABASE_URL` apuntando **solo a una base desechable y vacía**.
 
 Antes de entregar: instala el APK en un Android real, vincúlalo y descarga los catálogos. En modo avión, crea un informe y toma **dos fotos seguidas** desde **Tomar foto → Usar foto**. Debes seguir en Fotos y ver ambas miniaturas. Añade otra desde la galería, quítala, cierra y reabre el borrador, guarda el PDF, ábrelo y compártelo. Edita el título y verifica que Resultado se actualiza. Al reconectar con la app activa, confirma en la web que cada revisión aparece una vez. Instala después un APK firmado de versión superior sobre el anterior y comprueba que conserva el historial.
 

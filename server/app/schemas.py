@@ -14,7 +14,7 @@ class Payload(BaseModel):
 
 
 class PairRequest(Payload):
-    code: str = Field(pattern=r"^[A-Za-z0-9_-]{24}$")
+    code: str = Field(pattern=r"^(?:[0-9]{6}|[A-Za-z0-9_-]{24})$")
     expected_alias: str | None = Field(None, pattern=r"^TEC-[0-9]{2,8}$")
 
 

@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
-import { AuditEvent, Catalogs, Option } from "./model";
+import { parseCatalogs } from "./catalogs";
+import { AuditEvent, Catalogs } from "./model";
 import { acknowledgeEvents, getCatalogs, pendingEvents, putCatalogs, recordError } from "./store";
 
 const url = (process.env.EXPO_PUBLIC_API_URL ?? "").trim().replace(/\/+$/, "");
@@ -34,30 +35,19 @@ async function api(path: string, options: RequestInit = {}) {
 
 export async function pair(code: string): Promise<Pairing> {
   if (!hasServer) throw new Error("Este APK no tiene un servidor configurado.");
-  if (!/^[A-Za-z0-9_-]{24}$/.test(code)) throw new Error("Revisa el código de activación.");
+  if (!/^(?:[0-9]{6}|[A-Za-z0-9_-]{24})$/.test(code)) throw new Error("Revisa el código de activación.");
   const expected_alias = await SecureStore.getItemAsync(aliasKey);
   const response = await api("/pair", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, expected_alias }),
   });
   if (response.status === 400) throw new Error("Código inválido, vencido, utilizado o de otro técnico.");
+  if (response.status === 429) throw new Error("Demasiados intentos. Espera unos minutos y vuelve a intentar.");
   if (!response.ok) throw new Error("No se pudo vincular el dispositivo.");
   const data: unknown = await response.json();
   if (!parsePairing(data)) throw new Error("Respuesta de vinculación no válida.");
   await SecureStore.setItemAsync(aliasKey, data.alias);
   await SecureStore.setItemAsync(key, JSON.stringify(data));
   return data;
-}
-
-function options(data: unknown): data is Option[] {
-  return Array.isArray(data) && data.every(item => typeof item?.id === "string" && typeof item?.name === "string");
-}
-
-function parseCatalogs(data: unknown): Catalogs {
-  if (data && typeof data === "object" && "departments" in data && "contractors" in data
-    && options(data.departments) && options(data.contractors)) {
-    return { departments: data.departments, contractors: data.contractors };
-  }
-  throw new Error("Catálogos no válidos.");
 }
 
 // Construct the wire payload explicitly. No report text, author, phone, file or image can enter it.

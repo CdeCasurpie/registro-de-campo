@@ -68,8 +68,16 @@ function writeSetting(key: string, value: unknown) {
 type CatalogCache = { data: Catalogs; etag: string | null };
 export const getProfile = () => readSetting<Profile | null>("profile", null);
 export const putProfile = (profile: Profile) => writeSetting("profile", profile);
-export const getCatalogs = () => readSetting<CatalogCache>("catalogs", { data: emptyCatalogs, etag: null });
+export async function getCatalogs(): Promise<CatalogCache> {
+  const { data, etag } = await readSetting<{ data: Partial<Catalogs>; etag: string | null }>(
+    "catalogs", { data: emptyCatalogs, etag: null },
+  );
+  // Bypass a legacy ETag once so the new columns are downloaded after the APK update.
+  return { data: { ...emptyCatalogs, ...data }, etag: data.contractorLinks && data.penalties ? etag : null };
+}
 export const putCatalogs = (data: Catalogs, etag: string | null) => writeSetting("catalogs", { data, etag });
+export const getExportName = (id: string) => readSetting<string | null>(`export_name:${id}`, null);
+export const putExportName = (id: string, name: string | null) => writeSetting(`export_name:${id}`, name);
 export const getPickerTarget = () => readSetting<string | null>("picker_target", null);
 export const setPickerTarget = (id: string | null) => writeSetting("picker_target", id);
 
