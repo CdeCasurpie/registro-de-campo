@@ -15,8 +15,15 @@
 </form>
 {% if short_codes %}<p>El alias puede ser LIMA-01, CUADRILLA_2 o 027. No uses nombres personales ni números de celular.</p>{% endif %}
 {% if code %}
-<p>Entrega este código al técnico. Se puede usar una vez y vence el {{ expires_at|date_label }}.</p>
-<p><code id="activation-code">{{ code }}</code></p>
+<section class="activation-code-box" aria-label="Código generado">
+  <div class="row activation-code-row">
+    <code id="activation-code">{{ code }}</code>
+    <button type="button" id="copy-activation-code" aria-label="Copiar código al portapapeles">Copiar</button>
+  </div>
+  <p>Entrega este código al técnico. Se puede usar una vez y vence el {{ expires_at|date_label }}.</p>
+  <p id="activation-copy-status" role="status"></p>
+</section>
+<script src="/static/copy-activation.js" defer></script>
 {% endif %}
 <ul class="items">
 {% for device in devices %}

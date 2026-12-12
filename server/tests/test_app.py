@@ -157,6 +157,9 @@ def test_short_activation_single_use_and_rate_limit(service, monkeypatch):
     first = client.post("/admin/activations", data={"alias": " lima-01 ", "csrf": token})
     second = client.post("/admin/activations", data={"alias": "027", "csrf": token})
     assert 'id="activation-code">000123</code>' in first.text
+    assert 'id="copy-activation-code"' in first.text
+    assert 'src="/static/copy-activation.js"' in first.text
+    assert client.get("/static/copy-activation.js").status_code == 200
     assert 'id="activation-code">000456</code>' in second.text
     assert "15 minutos" in second.text
     engine = database_engine(url)
