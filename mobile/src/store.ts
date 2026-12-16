@@ -72,8 +72,9 @@ export async function getCatalogs(): Promise<CatalogCache> {
   const { data, etag } = await readSetting<{ data: Partial<Catalogs>; etag: string | null }>(
     "catalogs", { data: emptyCatalogs, etag: null },
   );
-  // Bypass a legacy ETag once so the new columns are downloaded after the APK update.
-  return { data: { ...emptyCatalogs, ...data }, etag: data.contractorLinks && data.penalties ? etag : null };
+  // Fetch the extended representation once instead of reusing the legacy ETag.
+  const extended = Array.isArray(data.contractorEmails) && data.contractorLinks && data.penalties;
+  return { data: { ...emptyCatalogs, ...data }, etag: extended ? etag : null };
 }
 export const putCatalogs = (data: Catalogs, etag: string | null) => writeSetting("catalogs", { data, etag });
 export const getExportName = (id: string) => readSetting<string | null>(`export_name:${id}`, null);

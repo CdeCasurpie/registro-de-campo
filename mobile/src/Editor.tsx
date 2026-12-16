@@ -4,21 +4,23 @@ import {
   ActivityIndicator, BackHandler, FlatList, Image, Keyboard, Pressable, ScrollView, Text, View,
 } from "react-native";
 import { Capture } from "./Capture";
-import { contractorAfterDepartmentChange, contractorsForDepartment } from "./catalogs";
+import { contractorAfterDepartmentChange, contractorsForDepartment, emailsForContractor } from "./catalogs";
 import { DeadlineExceeded } from "./deadline";
 import { Catalogs, Choice, Draft, Photo, ReportRow, SavedReport, checkDetails, checkPhotos, formatDate, maxPhotos } from "./model";
 import { Penalties } from "./Penalties";
 import { discardPreview, generatePdf, PdfPreview, preparePdfForSave } from "./pdf";
-import { shareNamedPdf } from "./pdf-export";
+import { EmailUnavailable, emailNamedPdf, shareNamedPdf } from "./pdf-export";
 import { defaultPdfFilename, normalizePdfFilename } from "./pdf-filename";
 import { copyImage, selectGallery, type PhotoSource } from "./photos";
+import { reportEmail, selectedEmailRecipients, toggleEmailRecipient } from "./report-email";
 import { getExportName, photoFile, putDraft, putExportName, recordError, reportFile, saveReport } from "./store";
-import { Button, CatalogField, Dialog, Field, Header, styles } from "./ui";
+import { Button, CatalogField, Dialog, Field, Header, ShareIconButton, styles } from "./ui";
 
 const labels = ["Datos", "Fotos", "Resultado"] as const;
 
-export function Editor({ row, catalogs, profileName, close, onSaved, resumed }: {
-  row: ReportRow; catalogs: Catalogs; profileName: string; close(): void; onSaved(): void; resumed?: { failed: boolean };
+export function Editor({ row, catalogs, linked, profileName, close, onSaved, resumed }: {
+  row: ReportRow; catalogs: Catalogs; linked: boolean; profileName: string;
+  close(): void; onSaved(): void; resumed?: { failed: boolean };
 }) {
   const [draft, setDraft] = useState(row.draft);
   const [saved, setSaved] = useState<SavedReport | null>(row.saved);
@@ -34,6 +36,9 @@ export function Editor({ row, catalogs, profileName, close, onSaved, resumed }: 
   const [retry, setRetry] = useState(0);
   const [exportName, setExportName] = useState<string | null>(null);
   const [exportError, setExportError] = useState("");
+  const [emailSelection, setEmailSelection] = useState<Set<string> | null>(null);
+  const emailOptions = linked ? emailsForContractor(catalogs, draft.contractor) : [];
+  const selectedRecipients = selectedEmailRecipients(emailOptions, emailSelection);
   const defaultExportName = defaultPdfFilename(draft.contractor.name, draft.date, draft.title);
   const availableContractors = contractorsForDepartment(catalogs, draft.department.id);
   const payload = JSON.stringify(draft);
@@ -195,21 +200,35 @@ export function Editor({ row, catalogs, profileName, close, onSaved, resumed }: 
   async function openExport() {
     if (!storedUri || busyRef.current) return;
     setExportError("");
+    setEmailSelection(null);
     setExportName(await getExportName(draft.id).catch(() => null) ?? defaultExportName);
   }
 
-  async function share() {
+  function closeExport() {
+    if (busyRef.current) return;
+    setExportError("");
+    if (emailSelection !== null) setEmailSelection(null);
+    else setExportName(null);
+  }
+
+  async function share(byEmail = false) {
     if (!storedUri || exportName === null || busyRef.current) return;
+    if (byEmail && emailOptions.length && !selectedRecipients.length) return;
     const filename = normalizePdfFilename(exportName, defaultExportName);
     busyRef.current = true;
     setBusy(true);
     setExportError("");
     try {
-      await shareNamedPdf(storedUri, filename);
+      if (byEmail) await emailNamedPdf(storedUri, filename, selectedRecipients, reportEmail(draft));
+      else await shareNamedPdf(storedUri, filename);
       await putExportName(draft.id, filename === defaultExportName ? null : filename).catch(() => undefined);
       setExportName(null);
-    } catch {
-      setExportError("No se pudo compartir el PDF. Vuelve a intentarlo.");
+      setEmailSelection(null);
+    } catch (error) {
+      setExportError(!byEmail ? "No se pudo compartir el PDF. Vuelve a intentarlo."
+        : error instanceof EmailUnavailable
+          ? "No hay una aplicación de correo compatible disponible. Vuelve para compartir de forma general."
+          : "No se pudo abrir el correo con el PDF. Vuelve a intentarlo o usa la opción de compartir general.");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -235,6 +254,14 @@ export function Editor({ row, catalogs, profileName, close, onSaved, resumed }: 
         </Text>}
         <Field label="Descripción" value={draft.description} maxLength={1500} multiline
           onChangeText={description => update({ ...draft, description })} />
+        <Field label="Observaciones generales (opcional)" value={draft.generalObservations ?? ""}
+          maxLength={1500} multiline onChangeText={generalObservations => {
+            if (generalObservations.trim()) update({ ...draft, generalObservations });
+            else {
+              const { generalObservations: _removed, ...withoutObservations } = draft;
+              update(withoutObservations);
+            }
+          }} />
         <Penalties items={catalogs.penalties} selected={draft.penalties ?? []}
           onChange={penalties => {
             if (penalties.length) update({ ...draft, penalties });
@@ -282,7 +309,7 @@ export function Editor({ row, catalogs, profileName, close, onSaved, resumed }: 
         <Text style={styles.muted}>Nombre visible en el PDF: {draft.author.trim()}</Text>
         {message ? <Text accessibilityLiveRegion="polite" style={styles.muted}>{message}</Text> : null}
         <View style={[styles.row, { flexWrap: "wrap" }]}>
-          {storedUri ? <Button label="Compartir PDF" onPress={() => void openExport()} />
+          {storedUri ? <ShareIconButton label="Compartir PDF" onPress={() => void openExport()} />
             : <Button label="Guardar informe" primary disabled={busy || !currentPreview} onPress={() => void save()} />}
           <Button label="Editar autor en Datos" disabled={busy} onPress={() => go(0)} />
           {!preparing && !pdfUri ? <Button label="Reintentar" onPress={() => { setMessage(""); setRetry(value => value + 1); }} /> : null}
@@ -305,17 +332,46 @@ export function Editor({ row, catalogs, profileName, close, onSaved, resumed }: 
         <Text style={step === index ? styles.body : styles.muted}>{label}</Text>
       </Pressable>)}
     </View>
-    {exportName !== null && <Dialog onClose={() => { if (!busyRef.current) setExportName(null); }}>
-      <Text accessibilityRole="header" style={styles.heading}>Compartir PDF</Text>
-      <Field label="Nombre del PDF" value={exportName} onChangeText={setExportName}
-        autoCorrect={false} maxLength={240} editable={!busy} />
-      {exportName !== defaultExportName && <Button label="Usar nombre original" disabled={busy}
-        onPress={() => setExportName(defaultExportName)} />}
-      {exportError ? <Text style={styles.error} accessibilityLiveRegion="polite">{exportError}</Text> : null}
-      <View style={[styles.row, { flexWrap: "wrap" }]}>
-        <Button label="Cancelar" disabled={busy} onPress={() => setExportName(null)} />
-        <Button label="Compartir" primary disabled={busy || !exportName.trim()} onPress={() => void share()} />
-      </View>
+    {exportName !== null && <Dialog onClose={closeExport}>
+      {emailSelection === null ? <>
+        <Text style={styles.heading} accessibilityRole="header">Compartir PDF</Text>
+        <Field label="Nombre del PDF" value={exportName} onChangeText={setExportName}
+          placeholder={defaultExportName} autoCorrect={false} maxLength={240} editable={!busy} />
+        {exportError ? <Text style={styles.error} accessibilityLiveRegion="polite">{exportError}</Text> : null}
+        <View style={[styles.row, { flexWrap: "wrap" }]}>
+          <Button label="Cancelar" disabled={busy} onPress={closeExport} />
+          <Button label="Compartir por correo" primary disabled={busy} onPress={() => {
+            Keyboard.dismiss();
+            setExportError("");
+            setEmailSelection(new Set(emailOptions));
+          }} />
+          <ShareIconButton label="Compartir general" disabled={busy} onPress={() => void share()} />
+        </View>
+      </> : <>
+        <Text style={styles.heading} accessibilityRole="header">Compartir por correo</Text>
+        <Text style={styles.body}>{draft.contractor.name}</Text>
+        {emailOptions.length ? <>
+          <Text style={styles.muted}>{selectedRecipients.length} de {emailOptions.length} seleccionados</Text>
+          <FlatList style={{ flexGrow: 0 }} data={emailOptions} keyExtractor={email => email}
+            renderItem={({ item }) => {
+              const checked = emailSelection.has(item);
+              return <Pressable accessibilityRole="checkbox" accessibilityLabel={item}
+                accessibilityState={{ checked, disabled: busy }} disabled={busy} style={[styles.row, styles.listRow]}
+                onPress={() => setEmailSelection(previous => previous && toggleEmailRecipient(previous, item))}>
+                <Text accessible={false} style={[styles.body, { width: 28 }]}>{checked ? "☑" : "☐"}</Text>
+                <Text style={[styles.body, { flex: 1 }]}>{item}</Text>
+              </Pressable>;
+            }} />
+        </> : <Text style={styles.muted}>
+          No hay correos disponibles para esta contrata. Puedes escribirlos en tu aplicación de correo.
+        </Text>}
+        {exportError ? <Text style={styles.error} accessibilityLiveRegion="polite">{exportError}</Text> : null}
+        <View style={[styles.row, { flexWrap: "wrap" }]}>
+          <Button label="Volver" disabled={busy} onPress={closeExport} />
+          <Button label={emailOptions.length ? "Abrir correo" : "Abrir sin destinatarios"} primary
+            disabled={busy || (emailOptions.length > 0 && !selectedRecipients.length)} onPress={() => void share(true)} />
+        </View>
+      </>}
     </Dialog>}
     {cameraOpen && <Capture onClose={() => setCameraOpen(false)} onUse={useCapture} />}
     {!cameraOpen && editingPhoto && <Dialog onClose={() => setEditingPhoto(null)}>

@@ -2,15 +2,19 @@ export type Option = { id: string; name: string };
 export type Choice = { id: string | null; name: string };
 export type PenaltyChoice = { id: string; code: string; description: string };
 type ContractorLink = { department_id: string; contractor_id: string };
+type ContractorEmail = { contractor_id: string; email: string };
 
 export type Catalogs = {
   departments: Option[];
   contractors: Option[];
   contractorLinks: ContractorLink[];
   penalties: PenaltyChoice[];
+  contractorEmails: ContractorEmail[];
 };
 
-export const emptyCatalogs: Catalogs = { departments: [], contractors: [], contractorLinks: [], penalties: [] };
+export const emptyCatalogs: Catalogs = {
+  departments: [], contractors: [], contractorLinks: [], penalties: [], contractorEmails: [],
+};
 
 function options(data: unknown): data is Option[] {
   return Array.isArray(data) && data.every(item => typeof item?.id === "string" && typeof item?.name === "string");
@@ -26,6 +30,23 @@ function penalties(data: unknown): data is PenaltyChoice[] {
     && typeof item?.code === "string" && typeof item?.description === "string");
 }
 
+function emailOptions(data: unknown, contractors: Option[]): ContractorEmail[] {
+  if (!Array.isArray(data)) return [];
+  const ids = new Set(contractors.map(option => option.id));
+  const seen = new Map<string, Set<string>>();
+  return data.flatMap(item => {
+    if (typeof item?.contractor_id !== "string" || !ids.has(item.contractor_id) || typeof item.email !== "string"
+      || item.email.length > 254 || /\s/.test(item.email)
+      || !/^[^@<>,;]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(item.email)) return [];
+    const addresses = seen.get(item.contractor_id) ?? new Set<string>();
+    const key = item.email.toLowerCase();
+    if (addresses.has(key) || addresses.size >= 30) return [];
+    addresses.add(key);
+    seen.set(item.contractor_id, addresses);
+    return [{ contractor_id: item.contractor_id, email: item.email }];
+  });
+}
+
 export function parseCatalogs(data: unknown): Catalogs {
   if (!data || typeof data !== "object" || !("departments" in data) || !("contractors" in data)
     || !options(data.departments) || !options(data.contractors)) {
@@ -34,7 +55,15 @@ export function parseCatalogs(data: unknown): Catalogs {
   const contractorLinks = "contractor_links" in data ? data.contractor_links : [];
   const optionsForPenalty = "penalties" in data ? data.penalties : [];
   if (!relations(contractorLinks) || !penalties(optionsForPenalty)) throw new Error("Catálogos no válidos.");
-  return { departments: data.departments, contractors: data.contractors, contractorLinks, penalties: optionsForPenalty };
+  return {
+    departments: data.departments, contractors: data.contractors, contractorLinks, penalties: optionsForPenalty,
+    contractorEmails: emailOptions("contractor_emails" in data ? data.contractor_emails : null, data.contractors),
+  };
+}
+
+export function emailsForContractor(catalogs: Catalogs, contractor: Choice): string[] {
+  if (!contractor.id) return [];
+  return catalogs.contractorEmails.filter(contact => contact.contractor_id === contractor.id).map(contact => contact.email);
 }
 
 export function contractorsForDepartment(catalogs: Catalogs, departmentId: string | null) {

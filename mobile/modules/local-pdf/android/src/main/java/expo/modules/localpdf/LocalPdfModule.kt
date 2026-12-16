@@ -30,6 +30,13 @@ class LocalPdfModule : Module() {
       jobs[jobId]?.set(true)
     }
 
+    AsyncFunction("composeEmail") Coroutine { uri: String, recipients: List<String>, subject: String, body: String ->
+      withContext(Dispatchers.Main) {
+        val activity = appContext.currentActivity ?: return@withContext false
+        composeReportEmail(activity, uri, recipients, subject, body)
+      }
+    }
+
     AsyncFunction("generateReport") Coroutine { jobId: String, payload: String ->
       require(payload.length <= 1_000_000)
       val cancelled = AtomicBoolean(false)

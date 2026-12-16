@@ -18,10 +18,11 @@ export type Draft = {
   department: Choice;
   contractor: Choice;
   description: string;
+  generalObservations?: string;
   author: string;
   date: string;
   photos: Photo[];
-  // Older report snapshots do not have this field. Opening them must not create a revision.
+  // Optional fields are left absent in older snapshots to avoid creating a revision on open.
   penalties?: PenaltyChoice[];
 };
 export type ReportRow = {

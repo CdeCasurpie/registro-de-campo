@@ -4,8 +4,8 @@
 
 App Android de inspecciones y panel administrativo. El bot anterior no forma parte de este repositorio.
 
-- `mobile/`: Expo y TypeScript. Perfil local → Informes → Datos → Fotos → Resultado. Desde **Mi perfil** se cambia el nombre o alias para informes nuevos, y desde **Datos → Preparado por** se cambia el autor de cada informe. El celular no se incluye en el PDF. Borradores en SQLite, fotos y PDFs en el almacenamiento privado de la app. El módulo `local-pdf` usa `PdfDocument` para generar informes A4: logo, tabla con líneas finas, barras rectangulares azul grisáceo como en la plantilla original y pies de figura. Usa Liberation Serif, compatible en métricas con Times New Roman. El visor usa `PdfRenderer`. No requiere LaTeX, WebView ni Internet; se requiere un APK propio, no Expo Go.
-- `server/`: FastAPI, Jinja y PostgreSQL. Mantiene catálogos, vinculaciones y actividad. No existe un endpoint para subir fotos o PDFs. El nombre, celular y textos libres nunca forman parte de la sincronización.
+- `mobile/`: Expo y TypeScript. Perfil local → Informes → Datos → Fotos → Resultado. Desde **Mi perfil** se cambia el nombre o alias para informes nuevos, y desde **Datos → Preparado por** se cambia el autor de cada informe. El celular no se incluye en el PDF. Borradores en SQLite, fotos y PDFs en el almacenamiento privado de la app. `local-pdf` genera informes A4 con `PdfDocument`: encabezado y tabla de la plantilla de referencia, tipografía Liberation Sans (compatible en métricas con Helvetica), descripción de figura a la izquierda y foto con pie a la derecha. Las **Observaciones generales** de Datos son opcionales y se imprimen entre la evidencia y las penalidades. El visor usa `PdfRenderer`. No requiere LaTeX, WebView ni Internet; se requiere un APK propio, no Expo Go.
+- `server/`: FastAPI, Jinja y PostgreSQL. Mantiene catálogos, correos administrativos por contrata, vinculaciones y actividad. No existe un endpoint para subir fotos o PDFs. El nombre del autor, su celular y los textos del informe nunca forman parte de la sincronización.
 
 ## Panel en local
 
@@ -43,7 +43,9 @@ En **Vinculaciones** el alias identifica al técnico en el panel y es distinto d
 3. Instala el APK 1.1.0 sobre la versión anterior. Con la app abierta y conectada, verifica que se actualizan los catálogos. Los teléfonos ya vinculados conservan sus credenciales y no necesitan otro código.
 4. Cuando los equipos que se vayan a vincular tengan el APK 1.1.1, agrega `ACTIVATION_SHORT_CODES=true` en **Variables** del servicio web y aplica los cambios. No cambies `SESSION_SECRET`: es la clave existente que protege los códigos de seis dígitos. El APK 1.1.0 admite seis dígitos con alias `TEC-...`; los APK anteriores ya vinculados siguen funcionando.
 
-**Compartir PDF:** la app propone `Contrata_11Dic26_Título.pdf` con la fecha del informe y permite editar el nombre antes de compartir. El nombre no cambia el contenido, la revisión ni el registro. Las penalidades se guardan con su descripción en el informe local, aparecen en el PDF y no se incluyen en los eventos enviados al servidor.
+**Compartir PDF:** la app propone `Contrata_11Dic26_Título.pdf` con la fecha del informe y permite editar el nombre antes de compartir. El nombre no cambia el contenido, la revisión ni el registro. El icono de compartir general abre el menú de Android. **Compartir por correo** abre Gmail u otro cliente compatible con el PDF adjunto, el asunto, las penalidades del informe (si las hay) y la firma de **Preparado por**. El usuario revisa y envía el mensaje desde su correo. Las penalidades no se incluyen en los eventos enviados al servidor.
+
+**Correos por contrata (APK 1.1.13):** primero despliega el servidor con `alembic upgrade head`. La migración `0003_contractor_emails` solo crea la tabla de destinatarios y no cambia datos previos. Carga las direcciones en **Contratas → Correos** (una por línea). La consulta antigua de catálogos conserva sus datos y su ETag; solo el APK nuevo solicita los correos y guarda la última lista sincronizada en la caché existente de SQLite. Si una contrata se escribió a mano o no tiene correos disponibles, es posible abrir el mensaje sin destinatarios para completarlos en el cliente.
 
 ## APK para Android, sin Android Studio
 

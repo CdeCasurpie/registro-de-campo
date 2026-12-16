@@ -11,7 +11,7 @@ from pwdlib import PasswordHash
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db import Activation, AuditEvent, CatalogItem, Device, Settings, database_engine, database_url
+from app.db import Activation, AuditEvent, CatalogItem, ContractorEmail, Device, Settings, database_engine, database_url
 from app.activation import activation_hash
 from app.main import create_app, now
 
@@ -81,6 +81,78 @@ def test_admin_catalog_labels_distinguish_new_and_existing_items(service):
     assert "<label>Código de nueva penalidad" in response.text
     assert "<label>Descripción de nueva penalidad" in response.text
     assert ">Penalidad 1</h3>" in response.text and ">Penalidad 2</h3>" in response.text
+
+
+def test_contractor_emails_are_optional_and_do_not_change_legacy_response(service):
+    client, _ = service
+    api = "/api/v1/catalogs"
+    extended = f"{api}?include=contractor_emails"
+    assert client.get(extended).status_code == 401
+    token = sign_in(client)
+    for kind, name in [("contractor", "Norte"), ("contractor", "Sur"), ("department", "Lima")]:
+        assert client.post(f"/admin/catalog/{kind}", data={"csrf": token, "name": name}).status_code == 200
+
+    activation = client.post("/admin/activations", data={"alias": "TEC-015", "csrf": token})
+    code = re.search(r'id="activation-code">([^<]+)</code>', activation.text)[1]
+    pairing = client.post("/api/v1/pair", json={"code": code}).json()
+    auth = {"Authorization": f"Bearer {pairing['token']}"}
+    legacy = client.get(api, headers=auth)
+    north, south = legacy.json()["contractors"]
+    department = legacy.json()["departments"][0]
+    assert set(legacy.json()) == {"departments", "contractors", "contractor_links", "penalties"}
+    first = client.get(extended, headers={**auth, "If-None-Match": legacy.headers["etag"]})
+    assert first.status_code == 200 and first.json()["contractor_emails"] == []
+    path = f"/admin/catalog/contractor/{north['id']}/emails"
+    assert client.post(path, data={"csrf": "incorrecto", "emails": "x@example.com"}).status_code == 403
+    assert client.post(path.replace(north["id"], department["id"]), data={"csrf": token}).status_code == 404
+    saved = client.post(path, data={"csrf": token, "emails": "  Mesa@example.com\nmesa@example.COM\ncampo@example.com  "})
+    assert saved.status_code == 200 and "Correos · Norte (2)" in saved.text
+    assert "Correos · Sur (0)" in saved.text
+    error = client.post(path, data={"csrf": token, "emails": "nuevo@example.com\ncorreo no válido"})
+    assert error.status_code == 422 and "línea 2" in error.text and "correo no válido" in error.text
+    too_many = "\n".join(f"correo{i}@example.com" for i in range(31))
+    assert client.post(path, data={"csrf": token, "emails": too_many}).status_code == 422
+
+    latest_legacy = client.get(api, headers=auth)
+    assert latest_legacy.content == legacy.content
+    assert latest_legacy.headers["etag"] == legacy.headers["etag"]
+    assert client.get(api, headers={**auth, "If-None-Match": legacy.headers["etag"]}).status_code == 304
+    updated = client.get(extended, headers={**auth, "If-None-Match": first.headers["etag"]})
+    assert updated.status_code == 200
+    assert updated.json()["contractor_emails"] == [
+        {"contractor_id": north["id"], "email": "campo@example.com"},
+        {"contractor_id": north["id"], "email": "Mesa@example.com"},
+    ]
+    assert client.get(extended, headers={**auth, "If-None-Match": updated.headers["etag"]}).status_code == 304
+
+    visibility = f"/admin/catalog/contractor/{north['id']}/visibility"
+    assert client.post(visibility, data={"csrf": token, "active": "false"}).status_code == 200
+    assert client.get(extended, headers=auth).json()["contractor_emails"] == []
+    assert client.post(path, data={"csrf": token, "emails": ""}).status_code == 404
+    assert client.post(visibility, data={"csrf": token, "active": "true"}).status_code == 200
+    assert client.get(extended, headers=auth).json()["contractor_emails"] == updated.json()["contractor_emails"]
+    assert client.post(path.replace(north["id"], south["id"]), data={"csrf": token, "emails": "sur@example.com"}).status_code == 200
+    cleared = client.post(path, data={"csrf": token, "emails": ""})
+    assert cleared.status_code == 200 and "Correos · Norte (0)" in cleared.text
+    assert client.get(extended, headers=auth).json()["contractor_emails"] == [
+        {"contractor_id": south["id"], "email": "sur@example.com"},
+    ]
+
+
+def test_contractor_emails_migration_preserves_existing_contractors(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'migration.sqlite3'}")
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    command.upgrade(config, "0002_catalogs")
+    engine = database_engine(database_url())
+    item_id = str(uuid4())
+    with Session(engine) as session:
+        session.add(CatalogItem(id=item_id, kind="contractor", name="Contrata anterior", normalized="contrata anterior"))
+        session.commit()
+    command.upgrade(config, "head")
+    with Session(engine) as session:
+        assert session.get(CatalogItem, item_id).name == "Contrata anterior"
+        assert session.scalars(select(ContractorEmail)).all() == []
+    engine.dispose()
 
 
 def test_catalog_admin_pairing_and_audit(service):

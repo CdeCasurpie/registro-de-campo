@@ -2,7 +2,7 @@
   "expo": {
     "name": "Generador de Informes",
     "slug": "autoinspect",
-    "version": "1.1.11",
+    "version": "1.1.13",
     "icon": "./assets/icon.png",
     "platforms": [
       "android"
@@ -11,7 +11,7 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.autoinspect.reportes",
-      "versionCode": 17,
+      "versionCode": 19,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#153344"

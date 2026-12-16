@@ -50,6 +50,24 @@ export function Button({ label, onPress, primary = false, disabled = false, larg
   </Pressable>;
 }
 
+export function ShareIconButton({ label, onPress, disabled = false }: {
+  label: string; onPress(): void; disabled?: boolean;
+}) {
+  const dot = { position: "absolute", width: 6, height: 6, borderRadius: 3, backgroundColor: "#262626" } as const;
+  const line = { position: "absolute", left: 4, width: 16, height: 2, backgroundColor: "#262626" } as const;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+    onPress={onPress} disabled={disabled}
+    style={({ pressed }) => [styles.button, { minWidth: 48, opacity: disabled ? 0.45 : pressed ? 0.72 : 1 }]}>
+    <View style={{ width: 24, height: 24 }} accessible={false}>
+      <View style={[line, { top: 7, transform: [{ rotate: "-30deg" }] }]} />
+      <View style={[line, { top: 15, transform: [{ rotate: "30deg" }] }]} />
+      <View style={[dot, { left: 1, top: 9 }]} />
+      <View style={[dot, { left: 17, top: 1 }]} />
+      <View style={[dot, { left: 17, top: 17 }]} />
+    </View>
+  </Pressable>;
+}
+
 export function Header({ onBack }: { onBack?: () => void }) {
   return <View style={styles.header}>
     {onBack && <Pressable onPress={onBack} accessibilityLabel="Retroceder" accessibilityRole="button"

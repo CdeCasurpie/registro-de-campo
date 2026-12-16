@@ -84,6 +84,14 @@ class DepartmentContractor(Base):
     department_id: Mapped[str] = mapped_column(ForeignKey("catalog_items.id"), primary_key=True, index=True)
 
 
+class ContractorEmail(Base):
+    __tablename__ = "contractor_emails"
+
+    contractor_id: Mapped[str] = mapped_column(ForeignKey("catalog_items.id"), primary_key=True)
+    normalized: Mapped[str] = mapped_column(String(254), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+
+
 class Penalty(Base):
     __tablename__ = "penalties"
 

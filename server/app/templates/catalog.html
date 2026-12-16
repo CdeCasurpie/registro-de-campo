@@ -44,6 +44,17 @@
           </form>
         {% else %}<p>Crea un departamento activo para poder asociarlo.</p>{% endif %}
       </details>
+      {% set addresses = emails.get(item.id, []) %}
+      <details class="contractor-emails" id="correos-{{ item.id }}"{% if edit_email_id == item.id %} open{% endif %}>
+        <summary>Correos · {{ item.name }} ({{ addresses|length }})</summary>
+        <form class="stack" method="post" action="/admin/catalog/contractor/{{ item.id }}/emails">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label>Un correo por línea (máximo {{ max_emails }})
+            <textarea name="emails" rows="4" maxlength="{{ max_email_list_length }}" spellcheck="false">{{ entered_emails if edit_email_id == item.id else addresses|join('\n') }}</textarea>
+          </label>
+          <button>Guardar correos</button>
+        </form>
+      </details>
     {% endif %}
   </li>
 {% else %}<li>No hay opciones activas.</li>{% endfor %}

@@ -74,7 +74,7 @@ async function performSync(): Promise<SyncResult> {
   let data: Catalogs | undefined;
   try {
     const cache = await getCatalogs();
-    const response = await api("/catalogs", {
+    const response = await api("/catalogs?include=contractor_emails", {
       headers: cache.etag ? { ...headers, "If-None-Match": cache.etag } : headers,
     });
     if (response.status === 401) return removeRevoked(pairing);

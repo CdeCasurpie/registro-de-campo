@@ -175,7 +175,7 @@ function Application() {
   </>;
   if (!profile) return <ProfileForm done={setProfile} />;
   if (editing) return <Editor key={editing.draft.id} row={editing} catalogs={catalogs}
-    profileName={profile.name} close={closeEditor} onSaved={() => void refresh()} resumed={resumed} />;
+    linked={linked} profileName={profile.name} close={closeEditor} onSaved={() => void refresh()} resumed={resumed} />;
 
   return <>
     <Header />

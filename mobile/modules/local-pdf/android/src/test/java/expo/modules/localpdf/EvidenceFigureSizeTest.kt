@@ -57,4 +57,26 @@ class EvidenceFigureSizeTest {
     assertEquals(EvidencePage(100, 250, 250),
       planEvidencePage(figure, figure, available = 640, gap = 20, freshPage = true, startingEvidence = false))
   }
+
+  @Test fun reservesSpaceForTheCaptionEvenAtMinimumScale() {
+    val withCaption = EvidenceFigureSize(255f, 50, 35, captionSpace = 30)
+    assertEquals(260, withCaption.imageBlockHeightAt(90))
+    assertNull(planEvidencePage(withCaption, null, 259, gap = 20, freshPage = false, startingEvidence = true))
+    assertEquals(EvidencePage(90, 260),
+      planEvidencePage(withCaption, null, 260, gap = 20, freshPage = false, startingEvidence = true))
+    assertEquals(EvidencePage(100, 285),
+      planEvidencePage(withCaption, withCaption, 539, gap = 20, freshPage = false, startingEvidence = true))
+    assertEquals(EvidencePage(90, 260, 260),
+      planEvidencePage(withCaption, withCaption, 540, gap = 20, freshPage = false, startingEvidence = true))
+  }
+
+  @Test fun longObservationsCanContinueWithoutMovingEitherCaption() {
+    val long = EvidenceFigureSize(255f, 900, 80, captionSpace = 60)
+    assertEquals(EvidencePage(95, 303, 303),
+      planEvidencePage(long, long, 626, gap = 20, freshPage = true, startingEvidence = false))
+    assertEquals(EvidencePage(90, 290, 290),
+      planEvidencePage(long, long, 600, gap = 20, freshPage = true, startingEvidence = false))
+    assertEquals(EvidencePage(100, 599),
+      planEvidencePage(long, long, 599, gap = 20, freshPage = true, startingEvidence = false))
+  }
 }

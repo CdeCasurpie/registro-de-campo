@@ -1,1 +1,18 @@
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries>
+    <package android:name="com.google.android.gm" />
+    <intent>
+      <action android:name="android.intent.action.SENDTO" />
+      <data android:scheme="mailto" />
+    </intent>
+  </queries>
+  <application>
+    <provider
+      android:name=".ReportFileProvider"
+      android:authorities="${applicationId}.reportexports"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/report_export_paths" />
+    </provider>
+  </application>
+</manifest>

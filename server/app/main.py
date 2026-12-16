@@ -27,7 +27,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from .activation import activation_hash, allow_short_attempt, digest, issue_activation, refund_short_attempt, window_seconds
-from .db import Activation, AuditEvent, CatalogItem, DepartmentContractor, Device, Penalty, Settings, database_engine
+from .contractor_emails import MAX_EMAIL_LIST_LENGTH, MAX_EMAILS, parse_email_list
+from .db import Activation, AuditEvent, CatalogItem, ContractorEmail, DepartmentContractor, Device, Penalty, Settings, database_engine
 from .schemas import TECHNICIAN_ALIAS_PATTERN, AuditBatch, PairRequest, ReportSaved
 
 KINDS = {"department": "Departamentos", "contractor": "Contratas"}
@@ -174,6 +175,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for link in db.scalars(select(DepartmentContractor)):
                 links.setdefault(link.contractor_id, set()).add(link.department_id)
             context["links"] = links
+            emails: dict[str, list[str]] = {}
+            for contact in db.scalars(select(ContractorEmail).where(
+                ContractorEmail.contractor_id.in_([item.id for item in context["items"]]),
+            ).order_by(ContractorEmail.normalized)):
+                emails.setdefault(contact.contractor_id, []).append(contact.email)
+            context.update(emails=emails, max_emails=MAX_EMAILS, max_email_list_length=MAX_EMAIL_LIST_LENGTH)
         return context
 
     @app.get("/admin/catalog/{kind}")
@@ -251,6 +258,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    for department_id in selected - current)
         db.commit()
         return RedirectResponse("/admin/catalog/contractor", 303)
+
+    @app.post("/admin/catalog/contractor/{item_id}/emails")
+    def set_contractor_emails(
+        request: Request, item_id: UUID, csrf: str = Form(), emails: str = Form(""),
+        db: Session = Depends(session),
+    ):
+        check_form(request, csrf)
+        contractor = db.get(CatalogItem, str(item_id), with_for_update=True)
+        if contractor is None or contractor.kind != "contractor" or not contractor.active:
+            raise HTTPException(404)
+        try:
+            wanted = parse_email_list(emails)
+        except ValueError as error:
+            return render(request, "catalog.html", 422, error=str(error), edit_email_id=contractor.id,
+                          entered_emails=emails[:MAX_EMAIL_LIST_LENGTH], **catalog_context(db, "contractor"))
+        current = {contact.normalized: contact for contact in db.scalars(select(ContractorEmail).where(
+            ContractorEmail.contractor_id == contractor.id,
+        ))}
+        for normalized, contact in current.items():
+            if normalized not in wanted:
+                db.delete(contact)
+            else:
+                contact.email = wanted[normalized]
+        db.add_all(ContractorEmail(contractor_id=contractor.id, normalized=normalized, email=email)
+                   for normalized, email in wanted.items() if normalized not in current)
+        db.commit()
+        return RedirectResponse(f"/admin/catalog/contractor#correos-{contractor.id}", 303)
 
     def penalty_context(db: Session) -> dict:
         options = db.scalars(select(Penalty).order_by(Penalty.code)).all()
@@ -397,6 +431,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def catalogs(
         authorization: Annotated[str, Header()] = "",
         if_none_match: Annotated[str, Header()] = "",
+        include: Annotated[str, Query()] = "",
         db: Session = Depends(session),
     ):
         device_for(db, authorization)
@@ -420,6 +455,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"id": item.id, "code": item.code, "description": item.description}
             for item in db.scalars(select(Penalty).where(Penalty.active).order_by(Penalty.code))
         ]
+        # The opt-in leaves the legacy response and its ETag byte-for-byte unchanged.
+        if include == "contractor_emails":
+            result["contractor_emails"] = [
+                {"contractor_id": contact.contractor_id, "email": contact.email}
+                for contact in db.scalars(select(ContractorEmail).where(
+                    ContractorEmail.contractor_id.in_(contractor_ids),
+                ).order_by(ContractorEmail.contractor_id, ContractorEmail.normalized))
+            ]
         body = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode()
         etag = f'"{hashlib.sha256(body).hexdigest()}"'
         headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
