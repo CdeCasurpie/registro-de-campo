@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contractorAfterDepartmentChange, contractorsForDepartment, emailsForContractor, parseCatalogs } from "../src/catalogs.ts";
+import {
+  contractorAfterDepartmentChange, contractorsForDepartment, emailsForContractor, parseCatalogs, sortPenaltyChoices,
+} from "../src/catalogs.ts";
 
 const lima = { id: "lima", name: "Lima" };
 const puno = { id: "puno", name: "Puno" };
@@ -62,4 +64,17 @@ test("un campo opcional incorrecto no rompe la sincronización principal", () =>
   const data = parseCatalogs({ departments: [lima], contractors: [both], contractor_emails: "legacy" });
   assert.deepEqual(data.contractors, [both]);
   assert.deepEqual(data.contractorEmails, []);
+});
+
+test("ordena la copia del catálogo de penalidades por tramos numéricos y deja otros códigos alfabéticos al final", () => {
+  const codes = [
+    "P-02", "2.10", "2.9", "2.1", "2.3.12", "2.01", "1.10", "2.A", "A-01",
+    "2.3.4", "2.2", "2.11", "2.3", "2.9007199254740993", "2.9007199254740992",
+  ];
+  const items = codes.map(code => ({ id: code, code, description: "Evidencia" }));
+  assert.deepEqual(sortPenaltyChoices(items).map(item => item.code), [
+    "1.10", "2.01", "2.1", "2.2", "2.3", "2.3.4", "2.3.12", "2.9", "2.10", "2.11",
+    "2.9007199254740992", "2.9007199254740993", "2.A", "A-01", "P-02",
+  ]);
+  assert.deepEqual(items.map(item => item.code), codes);
 });

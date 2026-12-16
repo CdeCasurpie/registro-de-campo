@@ -36,12 +36,20 @@ ALIAS_RE = re.compile(TECHNICIAN_ALIAS_PATTERN)
 LEGACY_ALIAS_RE = re.compile(r"TEC-[0-9]{2,8}")
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 PENALTY_RE = re.compile(r"[A-Z0-9][A-Z0-9._/-]{0,31}\Z")
+NUMERIC_PENALTY_RE = re.compile(r"[0-9]+(?:\.[0-9]+)+")
 ROOT = Path(__file__).resolve().parent
 Schema = TypeVar("Schema", bound=BaseModel)
 
 
 def now() -> int:
     return int(time())
+
+
+def penalty_sort_key(item: Penalty) -> tuple[int, tuple[int, ...], str]:
+    code = item.code
+    if NUMERIC_PENALTY_RE.fullmatch(code):
+        return (0, tuple(int(part) for part in code.split(".")), code)
+    return (1, (), code)
 
 
 def date_label(epoch: int | None) -> str:
@@ -287,7 +295,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse(f"/admin/catalog/contractor#correos-{contractor.id}", 303)
 
     def penalty_context(db: Session) -> dict:
-        options = db.scalars(select(Penalty).order_by(Penalty.code)).all()
+        options = sorted(db.scalars(select(Penalty)), key=penalty_sort_key)
         return {"items": [item for item in options if item.active],
                 "inactive_items": [item for item in options if not item.active]}
 
@@ -453,9 +461,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ]
         result["penalties"] = [
             {"id": item.id, "code": item.code, "description": item.description}
-            for item in db.scalars(select(Penalty).where(Penalty.active).order_by(Penalty.code))
+            for item in sorted(db.scalars(select(Penalty).where(Penalty.active)), key=penalty_sort_key)
         ]
-        # The opt-in leaves the legacy response and its ETag byte-for-byte unchanged.
+        # The opt-in does not add any contact fields to the legacy response.
         if include == "contractor_emails":
             result["contractor_emails"] = [
                 {"contractor_id": contact.contractor_id, "email": contact.email}

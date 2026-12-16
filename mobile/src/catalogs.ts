@@ -30,6 +30,26 @@ function penalties(data: unknown): data is PenaltyChoice[] {
     && typeof item?.code === "string" && typeof item?.description === "string");
 }
 
+export function sortPenaltyChoices(items: readonly PenaltyChoice[]): PenaltyChoice[] {
+  const parts = (code: string) => /^[0-9]+(?:\.[0-9]+)+$/.test(code)
+    ? code.split(".").map(part => part.replace(/^0+(?=[0-9])/, ""))
+    : null;
+  const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+  return items.map(item => ({ item, parts: parts(item.code) })).sort((a, b) => {
+    if (a.parts && b.parts) {
+      // Equal-length digit strings sort numerically without losing precision on long codes.
+      for (let i = 0; i < Math.min(a.parts.length, b.parts.length); i++) {
+        const order = a.parts[i].length - b.parts[i].length || compareText(a.parts[i], b.parts[i]);
+        if (order) return order;
+      }
+      if (a.parts.length !== b.parts.length) return a.parts.length - b.parts.length;
+    } else if (a.parts || b.parts) {
+      return a.parts ? -1 : 1;
+    }
+    return compareText(a.item.code, b.item.code);
+  }).map(({ item }) => item);
+}
+
 function emailOptions(data: unknown, contractors: Option[]): ContractorEmail[] {
   if (!Array.isArray(data)) return [];
   const ids = new Set(contractors.map(option => option.id));

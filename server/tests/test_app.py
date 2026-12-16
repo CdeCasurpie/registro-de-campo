@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import re
 from pathlib import Path
@@ -81,6 +83,41 @@ def test_admin_catalog_labels_distinguish_new_and_existing_items(service):
     assert "<label>Código de nueva penalidad" in response.text
     assert "<label>Descripción de nueva penalidad" in response.text
     assert ">Penalidad 1</h3>" in response.text and ">Penalidad 2</h3>" in response.text
+
+
+def test_penalties_sort_by_numeric_segments_in_panel_and_api(service):
+    client, _ = service
+    token = sign_in(client)
+    expected = ["1.10", "2.01", "2.1", "2.2", "2.3", "2.3.4", "2.3.12", "2.9", "2.10", "2.11", "2.A", "A-01", "P-02"]
+    for code in reversed(expected):
+        page = client.post("/admin/penalties", data={"csrf": token, "code": code, "description": "Evidencia"})
+        assert page.status_code == 200
+    assert re.findall(r'name="code" value="([^"]+)"', page.text) == expected
+
+    activation = client.post("/admin/activations", data={"alias": "TEC-016", "csrf": token})
+    code = re.search(r'id="activation-code">([^<]+)</code>', activation.text)[1]
+    pairing = client.post("/api/v1/pair", json={"code": code}).json()
+    auth = {"Authorization": f"Bearer {pairing['token']}"}
+    path = "/api/v1/catalogs"
+    for endpoint in (path, f"{path}?include=contractor_emails"):
+        result = client.get(endpoint, headers=auth)
+        assert result.status_code == 200
+        ordered = result.json()
+        assert [item["code"] for item in ordered["penalties"]] == expected
+        ordered["penalties"].sort(key=lambda item: item["code"])
+        alphabetical = json.dumps(ordered, ensure_ascii=False, separators=(",", ":")).encode()
+        old_etag = f'"{hashlib.sha256(alphabetical).hexdigest()}"'
+        assert client.get(endpoint, headers={**auth, "If-None-Match": old_etag}).status_code == 200
+        assert client.get(endpoint, headers={**auth, "If-None-Match": result.headers["etag"]}).status_code == 304
+
+    ids = {item["code"]: item["id"] for item in client.get(path, headers=auth).json()["penalties"]}
+    for code in ("2.10", "2.2"):
+        page = client.post(f"/admin/penalties/{ids[code]}/visibility", data={"csrf": token, "active": "false"})
+        assert page.status_code == 200
+    assert re.findall(r'<span>([^<]+) · Evidencia</span>', page.text) == ["2.2", "2.10"]
+    assert [item["code"] for item in client.get(path, headers=auth).json()["penalties"]] == [
+        code for code in expected if code not in ("2.10", "2.2")
+    ]
 
 
 def test_contractor_emails_are_optional_and_do_not_change_legacy_response(service):

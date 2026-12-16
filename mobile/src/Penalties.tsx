@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import type { PenaltyChoice } from "./catalogs";
+import { sortPenaltyChoices, type PenaltyChoice } from "./catalogs";
 import { Button, Dialog, Field, styles } from "./ui";
 
 export function Penalties({ items, selected, onChange }: {
@@ -8,7 +8,8 @@ export function Penalties({ items, selected, onChange }: {
 }) {
   const [picker, setPicker] = useState(false);
   const [query, setQuery] = useState("");
-  const available = items.filter(item => !selected.some(pick => pick.id === item.id || pick.code === item.code));
+  const sorted = useMemo(() => sortPenaltyChoices(items), [items]);
+  const available = sorted.filter(item => !selected.some(pick => pick.id === item.id || pick.code === item.code));
   const term = query.trim().toLocaleLowerCase();
   const filtered = available.filter(item => `${item.code} ${item.description}`.toLocaleLowerCase().includes(term));
   return <View style={styles.field}>
