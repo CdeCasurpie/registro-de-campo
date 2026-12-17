@@ -2,7 +2,7 @@
 
 `autoinspect-prueba-arm64.apk` es una compilación local para probar el flujo sin conexión en un Android ARM64 (Android 7 o posterior). No está vinculada a Railway y usa una firma de pruebas. **No es el APK de entrega.** La versión firmada por el cliente no se puede instalar encima de esta prueba si usa el mismo identificador; exporta cualquier PDF que quieras conservar antes de desinstalarla.
 
-`generador-de-informes-arm64.apk` (1.1.13) usa el servidor HTTPS de `mobile/.env.example`. Es un APK de prueba ARM64, con la misma firma e identificador que los APK de prueba de AutoInspect. Con el teléfono conectado por USB, desde esta carpeta:
+`generador-de-informes-arm64.apk` (BenjiOr Report 1.1.14) usa el servidor HTTPS de `mobile/.env.example`. Es un APK de prueba ARM64, con la misma firma e identificador que los APK de prueba de AutoInspect. Con el teléfono conectado por USB, desde esta carpeta:
 
 ```sh
 sha256sum -c generador-de-informes-arm64.sha256
