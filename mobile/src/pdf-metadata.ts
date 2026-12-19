@@ -1,6 +1,6 @@
 import { PDFDocument, ParseSpeeds } from "pdf-lib";
 
-const creator = "Generador de Informes · CdeCasurpie · https://github.com/CdeCasurpie";
+const creator = "BenjiOr Reportes · CdeCasurpie · https://github.com/CdeCasurpie";
 
 export async function addReportMetadata(base64: string, title: string, author: string) {
   const document = await PDFDocument.load(base64, { updateMetadata: false, parseSpeed: ParseSpeeds.Fastest });

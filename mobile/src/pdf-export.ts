@@ -6,8 +6,9 @@ import { normalizePdfFilename } from "./pdf-filename";
 
 const exportRoot = () => new Directory(Paths.cache, "report-exports");
 const retentionMs = 24 * 60 * 60 * 1000;
+type EmailComposeResult = "OPENED" | "CANCELLED" | "UNAVAILABLE";
 const mail = requireOptionalNativeModule<{
-  composeEmail(uri: string, recipients: string[], subject: string, body: string): Promise<boolean>;
+  composeEmail(uri: string, recipients: string[], subject: string, body: string): Promise<EmailComposeResult>;
 }>("LocalPdf");
 
 export class EmailUnavailable extends Error {}
@@ -25,30 +26,37 @@ export function cleanExportCopies() {
 
 export async function shareNamedPdf(sourceUri: string, filename: string) {
   if (!await isAvailableAsync()) throw new Error("No se puede compartir.");
-  return withExportCopy(sourceUri, filename, uri => shareAsync(uri, {
-    mimeType: "application/pdf", dialogTitle: "Compartir informe",
-  }));
+  return withExportCopy(sourceUri, filename, async uri => {
+    await shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Compartir informe" });
+    return true;
+  });
 }
 
 export async function emailNamedPdf(sourceUri: string, filename: string, recipients: string[],
   message: { subject: string; body: string }) {
   if (!mail?.composeEmail) throw new EmailUnavailable();
   return withExportCopy(sourceUri, filename, async uri => {
-    if (!await mail.composeEmail(uri, recipients, message.subject, message.body)) throw new EmailUnavailable();
+    const result = await mail.composeEmail(uri, recipients, message.subject, message.body);
+    if (result === "CANCELLED") return false;
+    if (result !== "OPENED") throw new EmailUnavailable();
+    return true;
   });
 }
 
-async function withExportCopy(sourceUri: string, filename: string, share: (uri: string) => Promise<void>) {
+async function withExportCopy(sourceUri: string, filename: string, share: (uri: string) => Promise<boolean>) {
   cleanExportCopies();
   const dir = new Directory(exportRoot(), `${Date.now()}-${newId()}`);
   dir.create({ intermediates: true });
+  let opened = false;
   try {
     const copy = new File(dir, normalizePdfFilename(filename));
     await new File(sourceUri).copy(copy);
-    await share(copy.uri);
     // Receiving apps can read the document after the share sheet or email composer opens.
-  } catch (error) {
-    try { if (dir.exists) dir.delete(); } catch { /* Retried at cleanup. */ }
-    throw error;
+    opened = await share(copy.uri);
+    return opened;
+  } finally {
+    if (!opened) {
+      try { if (dir.exists) dir.delete(); } catch { /* Retried at cleanup. */ }
+    }
   }
 }

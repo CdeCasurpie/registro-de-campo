@@ -1,4 +1,4 @@
-# AutoInspect
+# BenjiOr Reportes
 
 <!-- Creado por CdeCasurpie — https://github.com/CdeCasurpie -->
 
@@ -43,7 +43,7 @@ En **Vinculaciones** el alias identifica al técnico en el panel y es distinto d
 3. Instala el APK 1.1.0 sobre la versión anterior. Con la app abierta y conectada, verifica que se actualizan los catálogos. Los teléfonos ya vinculados conservan sus credenciales y no necesitan otro código.
 4. Cuando los equipos que se vayan a vincular tengan el APK 1.1.1, agrega `ACTIVATION_SHORT_CODES=true` en **Variables** del servicio web y aplica los cambios. No cambies `SESSION_SECRET`: es la clave existente que protege los códigos de seis dígitos. El APK 1.1.0 admite seis dígitos con alias `TEC-...`; los APK anteriores ya vinculados siguen funcionando.
 
-**Compartir PDF:** la app propone `Contrata_11Dic26_Título.pdf` con la fecha del informe y permite editar el nombre antes de compartir. El nombre no cambia el contenido, la revisión ni el registro. El icono de compartir general abre el menú de Android. **Compartir por correo** abre Gmail u otro cliente compatible con el PDF adjunto, el asunto, las penalidades del informe (si las hay) y la firma de **Preparado por**. El usuario revisa y envía el mensaje desde su correo. Las penalidades no se incluyen en los eventos enviados al servidor.
+**Compartir PDF:** la app propone `Contrata_11Dic26_Título.pdf` con la fecha del informe y permite editar el nombre antes de compartir. El nombre no cambia el contenido, la revisión ni el registro. El icono de compartir general abre el menú de Android. **Compartir por correo** permite elegir un cliente instalado compatible (por ejemplo, Gmail, Outlook o Samsung Email). La app elegida recibe el PDF adjunto, los destinatarios, el asunto, las penalidades del informe (si las hay) y la firma de **Preparado por**. El usuario revisa y envía el mensaje desde su correo. Las penalidades no se incluyen en los eventos enviados al servidor.
 
 **Correos por contrata (APK 1.1.13):** primero despliega el servidor con `alembic upgrade head`. La migración `0003_contractor_emails` solo crea la tabla de destinatarios y no cambia datos previos. Carga las direcciones en **Contratas → Correos** (una por línea). La consulta antigua de catálogos conserva sus datos y su ETag; solo el APK nuevo solicita los correos y guarda la última lista sincronizada en la caché existente de SQLite. Si una contrata se escribió a mano o no tiene correos disponibles, es posible abrir el mensaje sin destinatarios para completarlos en el cliente.
 
@@ -82,4 +82,4 @@ Las pruebas del servidor migran una SQLite temporal y verifican autenticación, 
 
 Antes de entregar: instala el APK en un Android real, vincúlalo y descarga los catálogos. En modo avión, crea un informe y toma **dos fotos seguidas** desde **Tomar foto → Usar foto**. Debes seguir en Fotos y ver ambas miniaturas. Añade otra desde la galería, quítala, cierra y reabre el borrador, guarda el PDF, ábrelo y compártelo. Edita el título y verifica que Resultado se actualiza. Al reconectar con la app activa, confirma en la web que cada revisión aparece una vez. Instala después un APK firmado de versión superior sobre el anterior y comprueba que conserva el historial.
 
-Los informes no tienen copia en la nube. Compartir un PDF crea una copia fuera de AutoInspect por decisión del usuario; desinstalar o perder el dispositivo puede borrar los informes no exportados. Los eventos que no alcancen a sincronizarse no aparecen en el panel.
+Los informes no tienen copia en la nube. Compartir un PDF crea una copia fuera de BenjiOr Reportes por decisión del usuario; desinstalar o perder el dispositivo puede borrar los informes no exportados. Los eventos que no alcancen a sincronizarse no aparecen en el panel.

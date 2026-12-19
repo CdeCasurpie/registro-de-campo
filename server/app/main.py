@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         engine.dispose()
 
-    app = FastAPI(title="AutoInspect", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="BenjiOr Reportes", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(
         SessionMiddleware, secret_key=config.session_secret, session_cookie="autoinspect_admin",
         https_only=config.cookie_secure, same_site="lax", max_age=8 * 3600,

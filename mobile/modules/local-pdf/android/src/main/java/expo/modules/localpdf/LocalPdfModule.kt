@@ -32,8 +32,8 @@ class LocalPdfModule : Module() {
 
     AsyncFunction("composeEmail") Coroutine { uri: String, recipients: List<String>, subject: String, body: String ->
       withContext(Dispatchers.Main) {
-        val activity = appContext.currentActivity ?: return@withContext false
-        composeReportEmail(activity, uri, recipients, subject, body)
+        val activity = appContext.currentActivity ?: return@withContext EmailComposeResult.UNAVAILABLE.name
+        composeReportEmail(activity, uri, recipients, subject, body).name
       }
     }
 

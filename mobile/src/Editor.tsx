@@ -219,8 +219,9 @@ export function Editor({ row, catalogs, linked, profileName, close, onSaved, res
     setBusy(true);
     setExportError("");
     try {
-      if (byEmail) await emailNamedPdf(storedUri, filename, selectedRecipients, reportEmail(draft));
-      else await shareNamedPdf(storedUri, filename);
+      const opened = byEmail ? await emailNamedPdf(storedUri, filename, selectedRecipients, reportEmail(draft))
+        : await shareNamedPdf(storedUri, filename);
+      if (!opened) return;
       await putExportName(draft.id, filename === defaultExportName ? null : filename).catch(() => undefined);
       setExportName(null);
       setEmailSelection(null);

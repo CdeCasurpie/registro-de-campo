@@ -14,7 +14,7 @@ test("oculta el crédito en Creator sin cambiar el contenido del informe", async
   const updated = await addReportMetadata(await original.saveAsBase64(), "Inspección de área", "Técnico de prueba");
   const result = await PDFDocument.load(updated, { updateMetadata: false });
 
-  assert.equal(result.getCreator(), "Generador de Informes · CdeCasurpie · https://github.com/CdeCasurpie");
+  assert.equal(result.getCreator(), "BenjiOr Reportes · CdeCasurpie · https://github.com/CdeCasurpie");
   assert.equal(result.getAuthor(), "Técnico de prueba");
   assert.equal(result.getTitle(), "Inspección de área");
   assert.equal(result.getProducer(), "Motor de impresión");
